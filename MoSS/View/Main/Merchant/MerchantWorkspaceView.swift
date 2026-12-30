@@ -277,7 +277,9 @@ struct MerchantWorkspaceView: View {
                         },
                         dashboard: viewModel.dashboard,
                         operatingHours: viewModel.place?.operatingHours,
-                        notificationSummary: viewModel.notificationSummary
+                        notificationSummary: viewModel.notificationSummary,
+                        unreadNotificationCount: viewModel.unreadNotificationCount,
+                        onReadNotifications: { Task { await viewModel.markNotificationsAsRead() } }
                     )
                     .refreshable { await viewModel.load() }
                 case .reviews:
@@ -448,6 +450,9 @@ private struct MerchantHomeView: View {
     var dashboard: BusinessDashboardDTO? = nil
     var operatingHours: String? = nil
     var notificationSummary: String? = nil
+    var unreadNotificationCount = 0
+    /// 알림 요약을 닫으면 호출한다. (모두 읽음 처리)
+    var onReadNotifications: (() -> Void)? = nil
     @State private var isShowingNotice = false
 
     private var reviewChangeCaption: String {
@@ -476,7 +481,7 @@ private struct MerchantHomeView: View {
         }
         .background(Color.mossBackground.ignoresSafeArea())
         .alert("알림", isPresented: $isShowingNotice) {
-            Button("확인", role: .cancel) { }
+            Button("확인", role: .cancel) { onReadNotifications?() }
         } message: {
             Text(notificationSummary ?? "새로운 매장 알림이 없어요.")
         }
@@ -495,8 +500,19 @@ private struct MerchantHomeView: View {
                     .font(.system(size: 18, weight: .medium))
                     .foregroundStyle(Color.mossBrandSage)
                     .frame(width: 40, height: 40)
+                    .overlay(alignment: .topTrailing) {
+                        if unreadNotificationCount > 0 {
+                            Circle()
+                                .fill(Color.mossError)
+                                .frame(width: 8, height: 8)
+                                .overlay(Circle().stroke(Color.mossBackground, lineWidth: 1.5))
+                                .offset(x: -9, y: 9)
+                                .transition(.scale.combined(with: .opacity))
+                        }
+                    }
             }
-            .accessibilityLabel("알림")
+            .accessibilityLabel(unreadNotificationCount > 0 ? "알림, 읽지 않은 알림 \(unreadNotificationCount)개" : "알림")
+            .animation(.spring(response: 0.3, dampingFraction: 0.8), value: unreadNotificationCount)
         }
         .padding(.horizontal, 20)
         .frame(height: 60)
