@@ -12,6 +12,10 @@ enum MerchantStoreDestination: String, Identifiable {
 
 struct MerchantStoreManagementView: View {
     let onSelectDestination: (MerchantStoreDestination) -> Void
+    var storeName: String? = nil
+    var serverIsPublic: Bool? = nil
+    /// 서버에 공개 여부를 저장한다. 성공하면 true
+    var onChangeVisibility: ((Bool) async -> Bool)? = nil
 
     @State private var isPublic = true
     @State private var isShowingVisibilityNotice = false
@@ -32,10 +36,14 @@ struct MerchantStoreManagementView: View {
             }
         }
         .background(Color.mossBackground.ignoresSafeArea())
+        .onAppear { if let serverIsPublic { isPublic = serverIsPublic } }
+        .onChange(of: serverIsPublic) { _, newValue in
+            if let newValue { isPublic = newValue }
+        }
         .alert("매장 공개 상태", isPresented: $isShowingVisibilityNotice) {
             Button("확인", role: .cancel) { }
         } message: {
-            Text(isPublic ? "미리보기에서 공개 상태로 표시합니다. 실제 고객 앱의 노출은 서버 연동 후 변경됩니다." : "미리보기에서 비공개 상태로 표시합니다. 실제 노출은 서버 연동 후 변경됩니다.")
+            Text(isPublic ? "매장이 고객 앱에 공개되었어요." : "매장이 고객 앱에서 숨겨졌어요.")
         }
         .sensoryFeedback(.selection, trigger: isPublic)
     }
@@ -67,7 +75,7 @@ struct MerchantStoreManagementView: View {
                     Text("대표 업주 권한")
                         .font(.system(size: 11))
                         .foregroundStyle(Color.mossSageTint)
-                    Text("에이밍 스터디카페")
+                    Text(storeName ?? "에이밍 스터디카페")
                         .font(.system(size: 18, weight: .black))
                         .foregroundStyle(.white)
                         .lineLimit(1)
@@ -119,10 +127,22 @@ struct MerchantStoreManagementView: View {
             }
             Spacer()
             Button {
+                let newValue = !isPublic
                 withAnimation(.spring(response: 0.3, dampingFraction: 0.72)) {
-                    isPublic.toggle()
+                    isPublic = newValue
                 }
-                isShowingVisibilityNotice = true
+                guard let onChangeVisibility else {
+                    isShowingVisibilityNotice = true
+                    return
+                }
+                Task {
+                    if await onChangeVisibility(newValue) {
+                        isShowingVisibilityNotice = true
+                    } else {
+                        // 저장에 실패하면 원래 상태로 되돌린다
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.72)) { isPublic = !newValue }
+                    }
+                }
             } label: {
                 Capsule()
                     .fill(isPublic ? Color.mossPrimaryGreen : Color.mossLine)

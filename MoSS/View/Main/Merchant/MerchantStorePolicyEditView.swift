@@ -24,8 +24,16 @@ struct MerchantStorePolicyEditView: View {
 
     private let audienceOptions = ["중·고등학생", "대학생", "직장인", "기타"]
 
-    init(draft: Binding<MerchantStorePolicyDraft>, onBack: @escaping () -> Void) {
+    /// 서버에 저장한다. 성공하면 true (nil이면 화면에서만 반영)
+    private let onSave: ((MerchantStorePolicyDraft) async -> Bool)?
+
+    init(
+        draft: Binding<MerchantStorePolicyDraft>,
+        onSave: ((MerchantStorePolicyDraft) async -> Bool)? = nil,
+        onBack: @escaping () -> Void
+    ) {
         _draft = draft
+        self.onSave = onSave
         self.onBack = onBack
     }
 
@@ -258,6 +266,20 @@ struct MerchantStorePolicyEditView: View {
         }
         validationMessage = nil
         isShowingErrorToast = false
+        guard let onSave else {
+            showSaveSuccess()
+            return
+        }
+        Task {
+            guard await onSave(draft) else {
+                errorPulse += 1
+                return
+            }
+            showSaveSuccess()
+        }
+    }
+
+    private func showSaveSuccess() {
         isShowingSuccessToast = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.4) {
             withAnimation(.easeOut(duration: 0.2)) { isShowingSuccessToast = false }

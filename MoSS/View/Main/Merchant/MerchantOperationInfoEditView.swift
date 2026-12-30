@@ -46,8 +46,16 @@ struct MerchantOperationInfoEditView: View {
     @State private var isShowingSuccess = false
     @State private var savePulse = 0
 
-    init(draft: Binding<MerchantOperationInfoDraft>, onBack: @escaping () -> Void) {
+    /// 서버에 저장한다. 성공하면 true (nil이면 화면에서만 반영)
+    private let onSave: ((MerchantOperationInfoDraft) async -> Bool)?
+
+    init(
+        draft: Binding<MerchantOperationInfoDraft>,
+        onSave: ((MerchantOperationInfoDraft) async -> Bool)? = nil,
+        onBack: @escaping () -> Void
+    ) {
         _draft = draft
+        self.onSave = onSave
         self.onBack = onBack
     }
 
@@ -322,6 +330,20 @@ struct MerchantOperationInfoEditView: View {
             return
         }
         validationMessage = nil
+        guard let onSave else {
+            showSaveSuccess()
+            return
+        }
+        Task {
+            guard await onSave(draft) else {
+                savePulse += 1
+                return
+            }
+            showSaveSuccess()
+        }
+    }
+
+    private func showSaveSuccess() {
         withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) { isShowingSuccess = true }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.4) {
             withAnimation(.easeOut(duration: 0.2)) { isShowingSuccess = false }
