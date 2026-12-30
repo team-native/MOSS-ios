@@ -26,6 +26,10 @@ struct MerchantMenuItem: Identifiable, Equatable {
 
 struct MerchantMenuManagementView: View {
     let onBack: () -> Void
+    /// 서버에서 불러온 메뉴. nil이면 화면 확인용 샘플을 보여준다.
+    var serverItems: [MerchantMenuItem]? = nil
+    /// 서버에 저장하고 저장된 메뉴를 돌려준다. 실패하면 nil
+    var onSaveItem: ((MerchantMenuItem) async -> MerchantMenuItem?)? = nil
 
     @State private var items = MerchantMenuItem.sample
     @State private var selectedFilter: MerchantMenuFilter = .all
@@ -49,10 +53,12 @@ struct MerchantMenuManagementView: View {
         }
     }
 
-    private var visibleCount: Int { 7 + items.filter(\.isVisible).count }
-    private var hiddenCount: Int { 1 + items.filter { !$0.isVisible }.count }
+    /// 샘플 화면은 목록에 없는 메뉴 수를 더해 보여준다
+    private var sampleOffset: (visible: Int, hidden: Int, total: Int) { serverItems == nil ? (7, 1, 8) : (0, 0, 0) }
+    private var visibleCount: Int { sampleOffset.visible + items.filter(\.isVisible).count }
+    private var hiddenCount: Int { sampleOffset.hidden + items.filter { !$0.isVisible }.count }
     private var soldOutCount: Int { items.filter(\.isSoldOut).count }
-    private var totalCount: Int { 8 + items.count }
+    private var totalCount: Int { sampleOffset.total + items.count }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -88,6 +94,10 @@ struct MerchantMenuManagementView: View {
             }
         }
         .background(Color.mossBackground.ignoresSafeArea())
+        .onAppear { if let serverItems { items = serverItems } }
+        .onChange(of: serverItems) { _, newItems in
+            if let newItems { items = newItems }
+        }
         .sheet(isPresented: $isShowingEditor, onDismiss: { editingItem = nil }) {
             MerchantMenuEditorView(
                 item: editingItem,
@@ -246,8 +256,24 @@ struct MerchantMenuManagementView: View {
     }
 
     private func saveItem(_ updatedItem: MerchantMenuItem) {
+        guard let onSaveItem else {
+            applySavedItem(updatedItem)
+            return
+        }
+        Task {
+            guard let savedItem = await onSaveItem(updatedItem) else {
+                // 시트가 열려 있으면 오류 안내가 보이지 않아 편집 시트를 닫는다
+                isShowingEditor = false
+                return
+            }
+            applySavedItem(savedItem, replacing: updatedItem.id)
+        }
+    }
+
+    private func applySavedItem(_ updatedItem: MerchantMenuItem, replacing previousID: String? = nil) {
+        let targetID = previousID ?? updatedItem.id
         withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
-            if let index = items.firstIndex(where: { $0.id == updatedItem.id }) {
+            if let index = items.firstIndex(where: { $0.id == targetID }) {
                 items[index] = updatedItem
             } else {
                 items.insert(updatedItem, at: 0)

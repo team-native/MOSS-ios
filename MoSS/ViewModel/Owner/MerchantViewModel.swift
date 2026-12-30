@@ -1,18 +1,22 @@
 import Foundation
 
-/// 사업자 화면의 리뷰·답글·리뷰 신고·이벤트를 담당한다.
+/// 사업자 화면의 리뷰·답글·리뷰 신고·이벤트·매장 관리를 담당한다.
 @MainActor
 final class MerchantViewModel: ObservableObject {
     /// 서버에서 불러오기 전에는 nil이며, 그동안 화면은 샘플 데이터를 보여준다.
     @Published private(set) var reviews: [MerchantReviewRecord]?
     @Published private(set) var events: [MerchantEventRecord]?
     @Published private(set) var verification: BusinessVerificationDTO?
+    @Published var place: BusinessPlaceDTO?
+    @Published var dashboard: BusinessDashboardDTO?
+    @Published var products: [MerchantMenuItem]?
     @Published var alertMessage: String?
 
     /// 업주 매장 ID. 매장 목록 API가 없어 리뷰 응답의 placeId로 알아낸다.
     private(set) var placeId: String?
 
-    private let businessService: BusinessServiceProtocol
+    // 매장 관리 기능(MerchantViewModel+Store)에서도 쓴다
+    let businessService: BusinessServiceProtocol
     private let reviewService: ReviewServiceProtocol
 
     init(
@@ -29,6 +33,7 @@ final class MerchantViewModel: ObservableObject {
         await loadVerification()
         await loadReviews()
         await loadEvents()
+        await loadStore()
     }
 
     func loadVerification() async {
@@ -131,7 +136,7 @@ final class MerchantViewModel: ObservableObject {
         return false
     }
 
-    private func requirePlaceId() -> String? {
+    func requirePlaceId() -> String? {
         guard let placeId else {
             alertMessage = "연결된 매장 정보를 찾지 못했어요.\n사업자 인증이 승인된 뒤 다시 시도해주세요."
             return nil

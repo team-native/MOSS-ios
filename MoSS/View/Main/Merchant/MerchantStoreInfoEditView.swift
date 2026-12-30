@@ -17,6 +17,8 @@ struct MerchantStoreInfoEditView: View {
 
     @Binding private var draft: MerchantStoreInfoDraft
     let onBack: () -> Void
+    /// 서버에 저장한다. 성공하면 true (nil이면 화면에서만 반영)
+    private let onSave: ((MerchantStoreInfoDraft) async -> Bool)?
 
     @State private var activeEditor: Editor?
     @State private var photoSelection: PhotosPickerItem?
@@ -25,8 +27,13 @@ struct MerchantStoreInfoEditView: View {
     @State private var errorPulse = 0
     @FocusState private var focusedField: Field?
 
-    init(draft: Binding<MerchantStoreInfoDraft>, onBack: @escaping () -> Void) {
+    init(
+        draft: Binding<MerchantStoreInfoDraft>,
+        onSave: ((MerchantStoreInfoDraft) async -> Bool)? = nil,
+        onBack: @escaping () -> Void
+    ) {
         _draft = draft
+        self.onSave = onSave
         self.onBack = onBack
     }
 
@@ -357,6 +364,20 @@ struct MerchantStoreInfoEditView: View {
         }
         draft.name = cleanName
         draft.address = cleanAddress
+        guard let onSave else {
+            showSaveSuccess()
+            return
+        }
+        Task {
+            guard await onSave(draft) else {
+                errorPulse += 1
+                return
+            }
+            showSaveSuccess()
+        }
+    }
+
+    private func showSaveSuccess() {
         withAnimation(.spring(response: 0.34, dampingFraction: 0.82)) { isShowingSuccess = true }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.4) {
             withAnimation(.easeOut(duration: 0.2)) { isShowingSuccess = false }

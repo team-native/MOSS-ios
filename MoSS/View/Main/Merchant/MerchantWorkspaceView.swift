@@ -131,7 +131,8 @@ struct MerchantWorkspaceView: View {
                             isShowingVerificationPending = false
                             isShowingBusinessVerification = true
                         }
-                    }
+                    },
+                    verification: viewModel.verification
                 )
                 .transition(.move(edge: .trailing).combined(with: .opacity))
             } else if isShowingReportStatus, let submittedReport {
@@ -201,24 +202,37 @@ struct MerchantWorkspaceView: View {
                 )
                 .transition(.move(edge: .trailing).combined(with: .opacity))
             } else if let selectedStoreDestination, selectedStoreDestination == .settings {
-                MerchantStorePolicyEditView(draft: $storePolicyDraft) {
+                MerchantStorePolicyEditView(
+                    draft: $storePolicyDraft,
+                    onSave: policySaver
+                ) {
                     withAnimation(.snappy(duration: 0.25)) { self.selectedStoreDestination = nil }
                 }
                 .transition(.move(edge: .trailing).combined(with: .opacity))
             } else if let selectedStoreDestination, selectedStoreDestination == .basicInfo {
-                MerchantStoreInfoEditView(draft: $storeInfoDraft) {
+                MerchantStoreInfoEditView(
+                    draft: $storeInfoDraft,
+                    onSave: storeInfoSaver
+                ) {
                     withAnimation(.snappy(duration: 0.25)) { self.selectedStoreDestination = nil }
                 }
                 .transition(.move(edge: .trailing).combined(with: .opacity))
             } else if let selectedStoreDestination, selectedStoreDestination == .operationInfo {
-                MerchantOperationInfoEditView(draft: $operationInfoDraft) {
+                MerchantOperationInfoEditView(
+                    draft: $operationInfoDraft,
+                    onSave: operationInfoSaver
+                ) {
                     withAnimation(.snappy(duration: 0.25)) { self.selectedStoreDestination = nil }
                 }
                 .transition(.move(edge: .trailing).combined(with: .opacity))
             } else if let selectedStoreDestination, selectedStoreDestination == .menu {
-                MerchantMenuManagementView {
-                    withAnimation(.snappy(duration: 0.25)) { self.selectedStoreDestination = nil }
-                }
+                MerchantMenuManagementView(
+                    onBack: {
+                        withAnimation(.snappy(duration: 0.25)) { self.selectedStoreDestination = nil }
+                    },
+                    serverItems: viewModel.products,
+                    onSaveItem: productSaver
+                )
                 .transition(.move(edge: .trailing).combined(with: .opacity))
             } else if let selectedStoreDestination {
                 MerchantStoreDestinationPreviewView(destination: selectedStoreDestination) {
@@ -258,7 +272,9 @@ struct MerchantWorkspaceView: View {
                                 selectedTab = .store
                                 selectedStoreDestination = destination
                             }
-                        }
+                        },
+                        dashboard: viewModel.dashboard,
+                        operatingHours: viewModel.place?.operatingHours
                     )
                 case .reviews:
                     MerchantReviewManagementView(replyDrafts: replyDrafts, serverReviews: viewModel.reviews, onSelectReview: { review in
@@ -271,16 +287,34 @@ struct MerchantWorkspaceView: View {
                         }
                     })
                 case .store:
-                    MerchantStoreManagementView(onSelectDestination: { destination in
-                        withAnimation(.snappy(duration: 0.25)) { selectedStoreDestination = destination }
-                    })
+                    MerchantStoreManagementView(
+                        onSelectDestination: { destination in
+                            withAnimation(.snappy(duration: 0.25)) { selectedStoreDestination = destination }
+                        },
+                        storeName: viewModel.place?.name,
+                        serverIsPublic: viewModel.dashboard?.publiclyVisible,
+                        onChangeVisibility: visibilitySaver
+                    )
                 case .more:
                     VStack(spacing: 20) {
                         ComingSoonView(title: "사업자 더보기")
                         Button {
-                            withAnimation(.snappy(duration: 0.25)) { isShowingBusinessVerification = true }
+                            withAnimation(.snappy(duration: 0.25)) {
+                                // 이미 신청한 내역이 있으면 진행 상황을 먼저 보여준다
+                                if let verification = viewModel.verification {
+                                    submittedVerification = MerchantBusinessVerificationSubmission(
+                                        businessNumber: verification.registrationNumber,
+                                        ownerName: verification.representativeName,
+                                        documentName: verification.documentName,
+                                        submittedAt: DateText.date(from: verification.submittedAt) ?? Date()
+                                    )
+                                    isShowingVerificationPending = true
+                                } else {
+                                    isShowingBusinessVerification = true
+                                }
+                            }
                         } label: {
-                            Text("사업자 인증 신청")
+                            Text(viewModel.verification == nil ? "사업자 인증 신청" : "사업자 인증 진행 상황")
                                 .font(.system(size: 14, weight: .heavy))
                                 .foregroundStyle(Color.mossPrimaryGreen)
                                 .padding(.horizontal, 18)
@@ -306,6 +340,12 @@ struct MerchantWorkspaceView: View {
         .onReceive(viewModel.$events) { events in
             if let events { merchantEvents = events }
         }
+        .onReceive(viewModel.$place) { place in
+            guard let place else { return }
+            storeInfoDraft = MerchantStoreInfoDraft(place: place)
+            operationInfoDraft = MerchantOperationInfoDraft(place: place)
+            storePolicyDraft = MerchantStorePolicyDraft(place: place)
+        }
         .alert("안내", isPresented: Binding(
             get: { viewModel.alertMessage != nil },
             set: { if !$0 { viewModel.alertMessage = nil } }
@@ -314,6 +354,34 @@ struct MerchantWorkspaceView: View {
         } message: {
             Text(viewModel.alertMessage ?? "")
         }
+    }
+
+    // MARK: - 서버 저장
+    // 매장 정보를 불러오지 못한 샘플 화면에서는 nil을 넘겨 화면에서만 반영한다
+
+    private var storeInfoSaver: ((MerchantStoreInfoDraft) async -> Bool)? {
+        guard viewModel.place != nil else { return nil }
+        return { await viewModel.saveStoreInfo($0) }
+    }
+
+    private var operationInfoSaver: ((MerchantOperationInfoDraft) async -> Bool)? {
+        guard viewModel.place != nil else { return nil }
+        return { await viewModel.saveOperationInfo($0) }
+    }
+
+    private var policySaver: ((MerchantStorePolicyDraft) async -> Bool)? {
+        guard viewModel.place != nil else { return nil }
+        return { await viewModel.savePolicy($0) }
+    }
+
+    private var productSaver: ((MerchantMenuItem) async -> MerchantMenuItem?)? {
+        guard viewModel.products != nil else { return nil }
+        return { await viewModel.saveProduct($0) }
+    }
+
+    private var visibilitySaver: ((Bool) async -> Bool)? {
+        guard viewModel.place != nil else { return nil }
+        return { await viewModel.setPublic($0) }
     }
 
     private var merchantTabBar: some View {
@@ -359,7 +427,18 @@ private struct MerchantHomeView: View {
     let onSelectTab: (MerchantTab) -> Void
     let onSelectEvents: () -> Void
     let onSelectStoreDestination: (MerchantStoreDestination) -> Void
+    /// 서버 대시보드. nil이면 화면 확인용 샘플 값을 보여준다.
+    var dashboard: BusinessDashboardDTO? = nil
+    var operatingHours: String? = nil
     @State private var isShowingNotice = false
+
+    private var reviewChangeCaption: String {
+        guard let dashboard else { return "최근 7일 +18%" }
+        let change = dashboard.reviewCountChange
+        return "최근 7일 \(change >= 0 ? "+" : "")\(change)건"
+    }
+
+    private var reportCount: Int { dashboard?.pendingInfoErrorReportCount ?? 1 }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -408,15 +487,15 @@ private struct MerchantHomeView: View {
     private var greeting: some View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 3) {
-                Text("안녕하세요, 김민지 사장님")
+                Text(dashboard == nil ? "안녕하세요, 김민지 사장님" : "안녕하세요, 사장님")
                     .font(.system(size: 12))
                     .foregroundStyle(Color.mossBrandSage)
-                Text("에이밍 스터디카페")
+                Text(dashboard?.placeName ?? "에이밍 스터디카페")
                     .font(.system(size: 20, weight: .black))
                     .foregroundStyle(Color.mossTextPrimary)
             }
             Spacer()
-            Text("영업 중")
+            Text(dashboard.map { $0.publiclyVisible ? "공개 중" : "비공개" } ?? "영업 중")
                 .font(.system(size: 11, weight: .heavy))
                 .foregroundStyle(Color.mossPrimaryGreen)
                 .padding(.horizontal, 8)
@@ -432,12 +511,14 @@ private struct MerchantHomeView: View {
                     Text("오늘의 매장 상태")
                         .font(.system(size: 12))
                         .foregroundStyle(Color.mossSageTint)
-                    Text("정상 운영 중이에요")
+                    Text(dashboard.map { $0.publiclyVisible ? "고객 앱에 노출 중이에요" : "고객 앱에 숨겨져 있어요" } ?? "정상 운영 중이에요")
                         .font(.system(size: 18, weight: .black))
                         .foregroundStyle(.white)
                 }
                 Spacer()
-                Text("09:00–23:00")
+                Text(operatingHours ?? "09:00–23:00")
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
                     .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 10)
@@ -452,13 +533,13 @@ private struct MerchantHomeView: View {
 
     private var statistics: some View {
         HStack(spacing: 10) {
-            statCard(title: "전체 리뷰", value: "127", caption: "최근 7일 +18%", icon: "star") {
+            statCard(title: "전체 리뷰", value: "\(dashboard?.totalReviewCount ?? 127)", caption: reviewChangeCaption, icon: "star") {
                 onSelectTab(.reviews)
             }
-            statCard(title: "답글 대기", value: "3건", caption: "오늘 2건 도착", icon: "bubble.left") {
+            statCard(title: "답글 대기", value: "\(dashboard?.unansweredReviewCount ?? 3)건", caption: dashboard == nil ? "오늘 2건 도착" : "답글을 기다리는 리뷰", icon: "bubble.left") {
                 onSelectTab(.reviews)
             }
-            statCard(title: "진행 이벤트", value: "1", caption: "오늘 종료 예정", icon: "eye") {
+            statCard(title: "진행 이벤트", value: "\(dashboard?.activeEventCount ?? 1)", caption: dashboard == nil ? "오늘 종료 예정" : "진행 중인 이벤트", icon: "eye") {
                 onSelectEvents()
             }
         }
@@ -501,10 +582,10 @@ private struct MerchantHomeView: View {
                     .font(.system(size: 20, weight: .medium))
                     .foregroundStyle(Color.mossWarning)
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("정보 오류 제보가 1건 왔어요")
+                    Text(reportCount > 0 ? "정보 오류 제보가 \(reportCount)건 왔어요" : "새로운 정보 오류 제보가 없어요")
                         .font(.system(size: 16, weight: .bold))
                         .foregroundStyle(Color.mossWarning)
-                    Text("운영 시간 확인 후 정보를 수정해 주세요")
+                    Text(reportCount > 0 ? "제보 내용을 확인한 뒤 매장 정보를 수정해 주세요" : "매장 정보가 최신 상태인지 가끔 확인해 주세요")
                         .font(.system(size: 11))
                         .foregroundStyle(Color.mossWarning)
                 }
@@ -554,6 +635,8 @@ private struct MerchantHomeView: View {
         .buttonStyle(.plain)
     }
 
+    private var latestReview: DashboardReviewDTO? { dashboard?.recentReviews?.first }
+
     private var recentReviews: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
@@ -568,19 +651,19 @@ private struct MerchantHomeView: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("공부하는 만쥬")
+                        Text(latestReview == nil ? "공부하는 만쥬" : "MoSS 사용자")
                             .font(.system(size: 13, weight: .heavy))
                             .foregroundStyle(Color.mossTextPrimary)
-                        Text("오늘 · 오후 2:18")
+                        Text(latestReview.map { DateText.day(from: $0.createdAt) } ?? "오늘 · 오후 2:18")
                             .font(.system(size: 10))
                             .foregroundStyle(Color.mossTextMuted)
                     }
                     Spacer()
-                    Label("5.0", systemImage: "star")
+                    Label(latestReview?.rating.map { String(format: "%.1f", $0) } ?? "5.0", systemImage: "star")
                         .font(.system(size: 12, weight: .heavy))
                         .foregroundStyle(Color.mossWarning)
                 }
-                Text("매장이 너무 조용해서 좋습니다. 푸드존에선 술이랑 안주도 먹으면서 공부를 할 수 있어서 졸릴 때 자주 애용합니다. 여기서 술 자격증 땄습니다. 항상 감사합니다 사장님^^")
+                Text(latestReview?.content ?? "매장이 너무 조용해서 좋습니다. 푸드존에선 술이랑 안주도 먹으면서 공부를 할 수 있어서 졸릴 때 자주 애용합니다. 여기서 술 자격증 땄습니다. 항상 감사합니다 사장님^^")
                     .font(.system(size: 13))
                     .foregroundStyle(Color.mossBrandSage)
                     .lineSpacing(4)

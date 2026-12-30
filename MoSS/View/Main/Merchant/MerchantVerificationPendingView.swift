@@ -4,6 +4,8 @@ struct MerchantVerificationPendingView: View {
     let submission: MerchantBusinessVerificationSubmission
     let onBack: () -> Void
     let onResubmitDocuments: () -> Void
+    /// 서버의 인증 신청 내역. nil이면 로컬 미리보기로 안내한다.
+    var verification: BusinessVerificationDTO? = nil
 
     @State private var animatesHourglass = false
 
@@ -22,7 +24,9 @@ struct MerchantVerificationPendingView: View {
                     statusCard
                     summaryCard
                     processSteps
-                    localPreviewNotice
+                    if verification == nil {
+                        localPreviewNotice
+                    }
                     Button(action: onResubmitDocuments) {
                         Text("보완 서류 제출하기")
                             .font(.system(size: 14, weight: .heavy))
@@ -76,10 +80,10 @@ struct MerchantVerificationPendingView: View {
                 Text(receivedDate)
                     .font(.system(size: 11))
                     .foregroundStyle(Color.mossSageTint)
-                Text("사업자 인증 심사 중")
+                Text(verification.map { "사업자 인증 \($0.status.title)" } ?? "사업자 인증 심사 중")
                     .font(.system(size: 18, weight: .black))
                     .foregroundStyle(.white)
-                Text("미리보기 상태")
+                Text(verification?.reviewReason ?? (verification == nil ? "미리보기 상태" : "검토 결과는 알림으로 안내해 드려요"))
                     .font(.system(size: 10, weight: .bold))
                     .foregroundStyle(Color.mossSageTint)
             }
@@ -134,12 +138,12 @@ struct MerchantVerificationPendingView: View {
                     Text("서류 확인")
                         .font(.system(size: 13, weight: .heavy))
                         .foregroundStyle(Color.mossTextPrimary)
-                    Text("실제 서류 검토는 서버 연동 후 제공됩니다.")
+                    Text(verification == nil ? "실제 서류 검토는 서버 연동 후 제공됩니다." : "운영팀이 제출한 서류를 확인하고 있어요.")
                         .font(.system(size: 11))
                         .foregroundStyle(Color.mossTextMuted)
                 }
                 Spacer(minLength: 0)
-                Text("미리보기")
+                Text(verification?.status.title ?? "미리보기")
                     .font(.system(size: 10, weight: .heavy))
                     .foregroundStyle(Color(hex: 0x7A4E1B))
                     .padding(.horizontal, 8)
