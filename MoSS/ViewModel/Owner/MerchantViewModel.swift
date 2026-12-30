@@ -54,6 +54,23 @@ final class MerchantViewModel: ObservableObject {
         verification = try? await businessService.fetchMyVerification()
     }
 
+    func submitVerification(_ request: BusinessVerificationRequest) async -> Bool {
+        do {
+            verification = try await businessService.submitVerification(request)
+            return true
+        } catch let error as APIError {
+            switch error.statusCode {
+            case 400: alertMessage = error.userMessage
+            case 403: alertMessage = "사업자 계정만 인증을 신청할 수 있어요."
+            case 409: alertMessage = "이미 진행 중인 인증 신청이 있어요."
+            default: alertMessage = "인증 신청을 보내지 못했습니다.\n잠시 후 다시 시도해주세요."
+            }
+        } catch {
+            alertMessage = APIError.unknown.userMessage
+        }
+        return false
+    }
+
     // MARK: - 리뷰·답글
 
     func loadReviews() async {

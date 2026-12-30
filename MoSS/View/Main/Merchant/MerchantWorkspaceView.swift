@@ -114,7 +114,8 @@ struct MerchantWorkspaceView: View {
                             isShowingBusinessVerification = false
                             isShowingVerificationPending = true
                         }
-                    }
+                    },
+                    onSubmitToServer: { await viewModel.submitVerification($0) }
                 )
                 .transition(.move(edge: .trailing).combined(with: .opacity))
             } else if isShowingVerificationPending, let submittedVerification {

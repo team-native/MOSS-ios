@@ -20,7 +20,12 @@ struct MerchantBusinessVerificationSubmission: Identifiable, Equatable {
 struct MerchantBusinessVerificationView: View {
     let onBack: () -> Void
     let onSubmit: (MerchantBusinessVerificationSubmission) -> Void
+    /// 서버 전송. nil이면 서버로 보내지 않는 미리보기로 동작한다.
+    var onSubmitToServer: ((BusinessVerificationRequest) async -> Bool)? = nil
 
+    @State private var openingDate = Date()
+    @State private var documentData: Data?
+    @State private var isSubmitting = false
     @State private var businessNumber = "123-45-67890"
     @State private var ownerName = "치이카와"
     @State private var documentName: String? = "사업자등록증_에이밍.pdf"
@@ -34,6 +39,8 @@ struct MerchantBusinessVerificationView: View {
 
     private enum Field: Hashable { case businessNumber, ownerName }
 
+    private var isServerMode: Bool { onSubmitToServer != nil }
+
     private var numberDigits: String { businessNumber.filter(\.isNumber) }
     private var businessNumberError: String? {
         guard hasAttemptedSubmit else { return nil }
@@ -45,7 +52,9 @@ struct MerchantBusinessVerificationView: View {
     }
     private var documentError: String? {
         guard hasAttemptedSubmit else { return nil }
-        return documentName == nil ? "사업자등록증 파일을 첨부해 주세요." : nil
+        if documentName == nil { return "사업자등록증 파일을 첨부해 주세요." }
+        if isServerMode && documentData == nil { return "파일을 다시 첨부해 주세요." }
+        return nil
     }
 
     var body: some View {
@@ -57,6 +66,7 @@ struct MerchantBusinessVerificationView: View {
                     VStack(alignment: .leading, spacing: 13) {
                         businessNumberField
                         ownerNameField
+                        openingDateField
                         documentField
                     }
                     privacyNotice
@@ -67,15 +77,22 @@ struct MerchantBusinessVerificationView: View {
                             .transition(.move(edge: .top).combined(with: .opacity))
                     }
                     Button(action: submit) {
-                        Text("인증 신청하기")
-                            .font(.system(size: 14, weight: .heavy))
-                            .foregroundStyle(.white)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 50)
-                            .background(Color.mossDarkAction, in: RoundedRectangle(cornerRadius: 12))
+                        Group {
+                            if isSubmitting {
+                                ProgressView().tint(.white)
+                            } else {
+                                Text("인증 신청하기")
+                            }
+                        }
+                        .font(.system(size: 14, weight: .heavy))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 50)
+                        .background(Color.mossDarkAction, in: RoundedRectangle(cornerRadius: 12))
                     }
                     .buttonStyle(.plain)
-                    Text("신청 시 사업자 정보 조회 및 인증 처리에 동의합니다. 이 미리보기에서는 실제 조회/전송을 하지 않습니다.")
+                    .disabled(isSubmitting)
+                    Text(isServerMode ? "신청 시 사업자 정보 조회 및 인증 처리에 동의합니다." : "신청 시 사업자 정보 조회 및 인증 처리에 동의합니다. 이 미리보기에서는 실제 조회/전송을 하지 않습니다.")
                         .font(.system(size: 11))
                         .foregroundStyle(Color.mossTextMuted)
                         .multilineTextAlignment(.center)
@@ -93,6 +110,7 @@ struct MerchantBusinessVerificationView: View {
             }
         }
         .background(Color.mossBackground.ignoresSafeArea())
+        .onAppear(perform: clearSampleValuesIfNeeded)
         .fileImporter(
             isPresented: $isImportingDocument,
             allowedContentTypes: [.pdf, .image],
@@ -165,7 +183,7 @@ struct MerchantBusinessVerificationView: View {
             if let businessNumberError {
                 fieldError(businessNumberError)
             } else if numberFormatVerified {
-                Label("형식 확인 완료 · 미리보기", systemImage: "checkmark.circle.fill")
+                Label(isServerMode ? "형식 확인 완료" : "형식 확인 완료 · 미리보기", systemImage: "checkmark.circle.fill")
                     .font(.system(size: 11))
                     .foregroundStyle(Color.mossPrimaryGreen)
                     .transition(.move(edge: .top).combined(with: .opacity))
@@ -189,6 +207,27 @@ struct MerchantBusinessVerificationView: View {
                 .background(Color.mossSurface, in: RoundedRectangle(cornerRadius: 12))
                 .overlay(RoundedRectangle(cornerRadius: 12).stroke(ownerNameError == nil ? Color.mossLine : Color.mossError, lineWidth: 1))
             if let ownerNameError { fieldError(ownerNameError) }
+        }
+    }
+
+    private var openingDateField: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            fieldTitle("개업일")
+            HStack {
+                Text("사업자등록증의 개업연월일")
+                    .font(.system(size: 13))
+                    .foregroundStyle(Color.mossTextMuted)
+                Spacer(minLength: 8)
+                DatePicker("개업일", selection: $openingDate, in: ...Date(), displayedComponents: .date)
+                    .labelsHidden()
+                    .datePickerStyle(.compact)
+                    .environment(\.locale, Locale(identifier: "ko_KR"))
+                    .tint(Color.mossPrimaryGreen)
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 46)
+            .background(Color.mossSurface, in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.mossLine, lineWidth: 1))
         }
     }
 
@@ -221,6 +260,7 @@ struct MerchantBusinessVerificationView: View {
                     Button {
                         withAnimation(.easeInOut(duration: 0.2)) {
                             documentName = nil
+                            documentData = nil
                             documentDescription = ""
                         }
                     } label: {
@@ -246,7 +286,7 @@ struct MerchantBusinessVerificationView: View {
             Image("MerchantVerificationShield")
                 .resizable()
                 .frame(width: 17, height: 17)
-            Text("관리자가 등록 정보를 확인한 후 승인해요.\n보통 영업일 기준 1~2일이 걸립니다. 파일은 이 기기에서만 선택되며 업로드하지 않습니다.")
+            Text(isServerMode ? "관리자가 등록 정보를 확인한 후 승인해요.\n보통 영업일 기준 1~2일이 걸립니다." : "관리자가 등록 정보를 확인한 후 승인해요.\n보통 영업일 기준 1~2일이 걸립니다. 파일은 이 기기에서만 선택되며 업로드하지 않습니다.")
                 .font(.system(size: 12))
                 .foregroundStyle(Color.mossBrandSage)
                 .fixedSize(horizontal: false, vertical: true)
@@ -284,15 +324,52 @@ struct MerchantBusinessVerificationView: View {
         hasAttemptedSubmit = true
         guard numberDigits.count == 10,
               !ownerName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              documentName != nil else {
+              documentName != nil,
+              documentError == nil else {
             errorPulse += 1
             return
         }
-        onSubmit(MerchantBusinessVerificationSubmission(
+        let submission = MerchantBusinessVerificationSubmission(
             businessNumber: businessNumber,
             ownerName: ownerName.trimmingCharacters(in: .whitespacesAndNewlines),
             documentName: documentName ?? ""
-        ))
+        )
+        guard let onSubmitToServer, let documentData, let documentName else {
+            onSubmit(submission)
+            return
+        }
+        let request = BusinessVerificationRequest(
+            registrationNumber: numberDigits,
+            representativeName: submission.ownerName,
+            openingDate: Self.serverDateFormatter.string(from: openingDate),
+            privacyConsent: true,
+            certificateFileName: documentName,
+            certificateData: documentData
+        )
+        isSubmitting = true
+        Task {
+            let isSubmitted = await onSubmitToServer(request)
+            isSubmitting = false
+            if isSubmitted { onSubmit(submission) }
+        }
+    }
+
+    /// 서버는 개업일을 YYYY-MM-DD로 받는다
+    private static let serverDateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter
+    }()
+
+    /// 서버로 보낼 때는 샘플 값이 실제 신청에 섞이지 않도록 비워 둔다
+    private func clearSampleValuesIfNeeded() {
+        guard isServerMode, documentData == nil else { return }
+        businessNumber = ""
+        ownerName = ""
+        documentName = nil
+        documentDescription = ""
     }
 
     private func formatBusinessNumber(_ digits: String) -> String {
@@ -314,9 +391,14 @@ struct MerchantBusinessVerificationView: View {
             do {
                 let values = try url.resourceValues(forKeys: [.fileSizeKey])
                 let size = ByteCountFormatter.string(fromByteCount: Int64(values.fileSize ?? 0), countStyle: .file)
+                // 보안 범위 접근이 끝나면 파일을 읽을 수 없어 선택할 때 바로 읽어 둔다
+                let data = try Data(contentsOf: url)
                 withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
                     documentName = url.lastPathComponent
-                    documentDescription = "\(url.pathExtension.uppercased()) · \(size) · 로컬 미리보기"
+                    documentData = data
+                    documentDescription = isServerMode
+                        ? "\(url.pathExtension.uppercased()) · \(size)"
+                        : "\(url.pathExtension.uppercased()) · \(size) · 로컬 미리보기"
                     isShowingFileError = false
                 }
             } catch {
