@@ -120,4 +120,18 @@ extension MerchantViewModel {
         }
         return nil
     }
+
+    func deleteProduct(_ item: MerchantMenuItem) async -> Bool {
+        guard let placeId = requirePlaceId() else { return false }
+        do {
+            try await businessService.deleteProduct(placeId: placeId, productId: item.id)
+            await loadProducts()
+            return true
+        } catch let error as APIError {
+            alertMessage = error.statusCode == 404 ? "이미 삭제된 메뉴예요." : "메뉴를 삭제하지 못했습니다.\n잠시 후 다시 시도해주세요."
+        } catch {
+            alertMessage = APIError.unknown.userMessage
+        }
+        return false
+    }
 }

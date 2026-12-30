@@ -231,7 +231,8 @@ struct MerchantWorkspaceView: View {
                         withAnimation(.snappy(duration: 0.25)) { self.selectedStoreDestination = nil }
                     },
                     serverItems: viewModel.products,
-                    onSaveItem: productSaver
+                    onSaveItem: productSaver,
+                    onDeleteItem: productDeleter
                 )
                 .transition(.move(edge: .trailing).combined(with: .opacity))
             } else if let selectedStoreDestination {
@@ -378,6 +379,11 @@ struct MerchantWorkspaceView: View {
     private var productSaver: ((MerchantMenuItem) async -> MerchantMenuItem?)? {
         guard viewModel.products != nil else { return nil }
         return { await viewModel.saveProduct($0) }
+    }
+
+    private var productDeleter: ((MerchantMenuItem) async -> Bool)? {
+        guard viewModel.products != nil else { return nil }
+        return { await viewModel.deleteProduct($0) }
     }
 
     private var visibilitySaver: ((Bool) async -> Bool)? {

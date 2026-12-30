@@ -30,6 +30,8 @@ struct MerchantMenuManagementView: View {
     var serverItems: [MerchantMenuItem]? = nil
     /// 서버에 저장하고 저장된 메뉴를 돌려준다. 실패하면 nil
     var onSaveItem: ((MerchantMenuItem) async -> MerchantMenuItem?)? = nil
+    /// 서버 삭제. nil이면 로컬 목록에서만 지운다.
+    var onDeleteItem: ((MerchantMenuItem) async -> Bool)? = nil
 
     @State private var items = MerchantMenuItem.sample
     @State private var selectedFilter: MerchantMenuFilter = .all
@@ -102,7 +104,8 @@ struct MerchantMenuManagementView: View {
             MerchantMenuEditorView(
                 item: editingItem,
                 onClose: { isShowingEditor = false },
-                onSave: saveItem
+                onSave: saveItem,
+                onDelete: deleteItem
             )
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
@@ -270,6 +273,28 @@ struct MerchantMenuManagementView: View {
         }
     }
 
+    private func deleteItem(_ item: MerchantMenuItem) {
+        guard let onDeleteItem else {
+            removeItem(item)
+            return
+        }
+        Task {
+            guard await onDeleteItem(item) else {
+                // 시트가 열려 있으면 오류 안내가 보이지 않아 편집 시트를 닫는다
+                isShowingEditor = false
+                return
+            }
+            removeItem(item)
+        }
+    }
+
+    private func removeItem(_ item: MerchantMenuItem) {
+        withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+            items.removeAll { $0.id == item.id }
+        }
+        isShowingEditor = false
+    }
+
     private func applySavedItem(_ updatedItem: MerchantMenuItem, replacing previousID: String? = nil) {
         let targetID = previousID ?? updatedItem.id
         withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
@@ -289,6 +314,7 @@ private struct MerchantMenuEditorView: View {
     let item: MerchantMenuItem?
     let onClose: () -> Void
     let onSave: (MerchantMenuItem) -> Void
+    let onDelete: (MerchantMenuItem) -> Void
 
     @State private var name: String
     @State private var priceText: String
@@ -296,12 +322,19 @@ private struct MerchantMenuEditorView: View {
     @State private var isSoldOut: Bool
     @State private var hasAttemptedSave = false
     @State private var validationErrorPulse = 0
+    @State private var isShowingDeleteConfirmation = false
     @FocusState private var focusedField: Field?
 
-    init(item: MerchantMenuItem?, onClose: @escaping () -> Void, onSave: @escaping (MerchantMenuItem) -> Void) {
+    init(
+        item: MerchantMenuItem?,
+        onClose: @escaping () -> Void,
+        onSave: @escaping (MerchantMenuItem) -> Void,
+        onDelete: @escaping (MerchantMenuItem) -> Void
+    ) {
         self.item = item
         self.onClose = onClose
         self.onSave = onSave
+        self.onDelete = onDelete
         _name = State(initialValue: item?.name ?? "")
         _priceText = State(initialValue: item.map { String($0.price) } ?? "")
         _isVisible = State(initialValue: item?.isVisible ?? true)
@@ -329,13 +362,26 @@ private struct MerchantMenuEditorView: View {
                     inputField(title: "메뉴명", text: $name, prompt: "예: 아메리카노", field: .name, error: nameError)
                     inputField(title: "가격", text: $priceText, prompt: "숫자만 입력해 주세요", field: .price, error: priceError)
                     stateOptions
-                    Button(action: save) {
-                        Text(item == nil ? "메뉴 추가" : "수정 저장")
-                            .font(.system(size: 14, weight: .heavy))
-                            .foregroundStyle(.white)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 50)
-                            .background(Color.mossDarkAction, in: RoundedRectangle(cornerRadius: 12))
+                    HStack(spacing: 10) {
+                        if item != nil {
+                            Button { isShowingDeleteConfirmation = true } label: {
+                                Text("메뉴 삭제")
+                                    .font(.system(size: 14, weight: .heavy))
+                                    .foregroundStyle(.white)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 50)
+                                    .background(Color(hex: 0xC95B4A), in: RoundedRectangle(cornerRadius: 12))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        Button(action: save) {
+                            Text(item == nil ? "메뉴 추가" : "수정 저장")
+                                .font(.system(size: 14, weight: .heavy))
+                                .foregroundStyle(.white)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 50)
+                                .background(Color.mossDarkAction, in: RoundedRectangle(cornerRadius: 12))
+                        }
                     }
                     .padding(.top, 4)
                     Color.clear.frame(height: 18)
@@ -350,6 +396,14 @@ private struct MerchantMenuEditorView: View {
             }
         }
         .background(Color.mossBackground.ignoresSafeArea())
+        .alert("메뉴를 삭제할까요?", isPresented: $isShowingDeleteConfirmation) {
+            Button("취소", role: .cancel) { }
+            Button("삭제", role: .destructive) {
+                if let item { onDelete(item) }
+            }
+        } message: {
+            Text("삭제한 메뉴는 고객 앱에서 바로 사라지며 복구할 수 없어요.")
+        }
         .animation(.easeInOut(duration: 0.2), value: hasAttemptedSave)
         .sensoryFeedback(.error, trigger: validationErrorPulse)
     }
