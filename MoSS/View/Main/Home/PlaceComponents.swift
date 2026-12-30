@@ -10,13 +10,18 @@ struct Place: Identifiable {
     let noiseLevel: String
     let address: String
     let rating: String
+    var latitude: Double? = nil
+    var longitude: Double? = nil
+    var hourlyPriceValue: Int? = nil
+    var distanceMetersValue: Double? = nil
 
     var distanceInMeters: Int {
+        if let distanceMetersValue { return Int(distanceMetersValue) }
         Int(distance.filter(\.isNumber)) ?? .max
     }
 
     var hourlyPrice: Int {
-        Int(price.filter(\.isNumber)) ?? .max
+        hourlyPriceValue ?? Int(price.filter(\.isNumber)) ?? .max
     }
 
     static let preview = [

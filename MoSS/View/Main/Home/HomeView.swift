@@ -2,10 +2,15 @@ import SwiftUI
 
 struct HomeView: View {
     @EnvironmentObject private var session: SessionManager
+    @StateObject private var homeViewModel = HomeViewModel()
+    @StateObject private var reviewViewModel = ReviewViewModel()
+    @StateObject private var reportViewModel = ReportViewModel()
     @State private var selectedTab = "홈"
     @State private var searchText = ""
     @State private var selectedPlace: Place?
-    @State private var savedPlaceIDs = Set(Place.preview.prefix(3).map(\.id))
+    @State private var savedPlaceIDs: Set<String> = []
+    /// 서버 응답으로 찜 목록을 바꿀 때는 다시 서버에 반영하지 않기 위한 표시
+    @State private var isApplyingServerFavorites = false
     @State private var favoritesSortOrder = "거리순"
     @State private var selectedMapPlaceID = "aiming"
     @State private var placeSortOrder = "거리순"
@@ -28,13 +33,16 @@ struct HomeView: View {
     @State private var isShowingMyReviewList = false
     @State private var isReturningToMyReviewList = false
     @State private var isShowingReportHistory = false
-    @State private var reportHistory = ReportRecord.preview
     @State private var selectedReport: ReportRecord?
     @State private var isShowingAccountDeletionComplete = false
     @State private var isShowingProfileEdit = false
     @State private var isShowingMerchantPreview = false
 
-    private let places = Place.preview
+    private var places: [Place] { homeViewModel.places }
+
+    private var alertMessage: String? {
+        homeViewModel.alertMessage ?? reviewViewModel.alertMessage ?? reportViewModel.alertMessage
+    }
 
     private var selectedMapPlace: Place? {
         places.first(where: { $0.id == selectedMapPlaceID }) ?? places.first
@@ -50,14 +58,15 @@ struct HomeView: View {
 
     private var hasVisibleReviews: Bool {
         let placeReviews = submittedReviews.filter { reviewPlaces[$0.id]?.id == selectedPlace?.id }
-        return (placeReviews + PlaceReview.preview).contains { !removedReviewIDs.contains($0.id) }
+        return (placeReviews + reviewViewModel.placeReviews).contains { !removedReviewIDs.contains($0.id) }
     }
 
     var body: some View {
         Group {
             if isShowingAccountDeletionComplete {
                 AccountDeletionCompleteView(
-                    onBack: { isShowingAccountDeletionComplete = false }
+                    // 탈퇴 요청이 접수되면 이 기기의 로그인도 해제한다
+                    onBack: { session.logoutLocally() }
                 )
             } else if isShowingProfileEdit {
                 ProfileEditView(onBack: { isShowingProfileEdit = false })
@@ -68,26 +77,32 @@ struct HomeView: View {
                     place: selectedPlace,
                     onClose: { isShowingReviewWrite = false },
                     onSubmit: { review in
-                        submittedReviews.insert(review, at: 0)
-                        reviewPlaces[review.id] = selectedPlace
-                        isShowingReviewWrite = false
-                        isShowingReviewList = true
-                        selectedReview = nil
+                        Task {
+                            guard await reviewViewModel.write(review: review, placeId: selectedPlace.id) else { return }
+                            isShowingReviewWrite = false
+                            isShowingReviewList = true
+                            selectedReview = nil
+                        }
                     }
                 )
             } else if isShowingReviewReport, let selectedReview {
                 ReviewReportView(
                     review: selectedReview,
-                    onBack: { isShowingReviewReport = false }
+                    onBack: { isShowingReviewReport = false },
+                    onSubmit: { reason, details in
+                        await reviewViewModel.report(reviewId: selectedReview.id, reasonText: reason, detail: details)
+                    }
                 )
             } else if isShowingReviewDeleteRecovery, let selectedReview {
                 ReviewDeleteRecoveryView(
                     deletedAt: reviewDeletedAt,
                     onRestore: {
-                        removedReviewIDs.remove(selectedReview.id)
-                        isShowingReviewDeleteRecovery = false
-                        self.selectedReview = nil
-                        isShowingReviewList = true
+                        Task {
+                            guard await reviewViewModel.restore(reviewId: selectedReview.id) else { return }
+                            isShowingReviewDeleteRecovery = false
+                            self.selectedReview = nil
+                            isShowingReviewList = true
+                        }
                     },
                     onReviewList: {
                         isShowingReviewDeleteRecovery = false
@@ -101,9 +116,11 @@ struct HomeView: View {
                     review: selectedReview,
                     onBack: { isShowingReviewEdit = false },
                     onSave: { updatedReview in
-                        editedReviews[updatedReview.id] = updatedReview
-                        self.selectedReview = updatedReview
-                        isShowingReviewEdit = false
+                        Task {
+                            guard let savedReview = await reviewViewModel.update(review: updatedReview) else { return }
+                            self.selectedReview = savedReview
+                            isShowingReviewEdit = false
+                        }
                     }
                 )
             } else if let selectedReview, let selectedPlace {
@@ -124,10 +141,12 @@ struct HomeView: View {
                     },
                     onReport: { isShowingReviewReport = true },
                     onDelete: {
-                        removedReviewIDs.insert(selectedReview.id)
                         isShowingReviewDeleteConfirmation = false
-                        reviewDeletedAt = Date()
-                        isShowingReviewDeleteRecovery = true
+                        Task {
+                            guard let deletedAt = await reviewViewModel.delete(reviewId: selectedReview.id) else { return }
+                            reviewDeletedAt = deletedAt
+                            isShowingReviewDeleteRecovery = true
+                        }
                     }
                 )
             } else if isShowingReviewList, let selectedPlace {
@@ -142,7 +161,10 @@ struct HomeView: View {
                         selectedTab = "홈"
                     },
                     onSelectReview: { selectedReview = $0 },
-                    onWriteReview: { isShowingReviewWrite = true }
+                    onWriteReview: { isShowingReviewWrite = true },
+                    serverReviews: reviewViewModel.placeReviews,
+                    reviewCount: reviewViewModel.reviewCount,
+                    noisePercentages: reviewViewModel.noisePercentages().map { ($0.quiet, $0.normal) }
                 )
             } else if isShowingLocationPermission {
                 LocationPermissionView(
@@ -158,20 +180,17 @@ struct HomeView: View {
                     place: selectedPlace,
                     onBack: { isShowingInfoErrorReport = false },
                     onSubmit: { submittedReport in
-                        var report = submittedReport
-                        let dateCode = String(report.submittedAt.prefix(10))
-                            .replacingOccurrences(of: ".", with: "")
-                            .suffix(6)
-                        let nextSequence = reportHistory.filter { $0.isLocalPreview }.count + 1
-                        let sequenceText = String(nextSequence)
-                        let sequence = String(repeating: "0", count: max(0, 3 - sequenceText.count)) + sequenceText
-                        report.localReceiptNumber = "LOCAL-\(dateCode)-\(sequence)"
-                        withAnimation(.snappy(duration: 0.3)) {
-                            reportHistory.insert(report, at: 0)
-                            submittedInfoErrorReport = report
-                            isShowingInfoErrorReport = false
-                            isShowingInfoErrorReportResult = true
-                            selectedTab = "마이"
+                        Task {
+                            guard let report = await reportViewModel.submitInfoError(
+                                placeId: selectedPlace.id,
+                                draft: submittedReport
+                            ) else { return }
+                            withAnimation(.snappy(duration: 0.3)) {
+                                submittedInfoErrorReport = report
+                                isShowingInfoErrorReport = false
+                                isShowingInfoErrorReportResult = true
+                                selectedTab = "마이"
+                            }
                         }
                     }
                 )
@@ -204,10 +223,11 @@ struct HomeView: View {
                 )
             } else if isShowingReportHistory {
                 ReportHistoryView(
-                    reports: $reportHistory,
+                    reports: $reportViewModel.reports,
                     onBack: { isShowingReportHistory = false },
                     onSelectReport: { selectedReport = $0 }
                 )
+                .task { await reportViewModel.loadReports() }
             } else if isShowingMyReviewList {
                 MyReviewListView(
                     submittedReviews: $submittedReviews,
@@ -220,11 +240,13 @@ struct HomeView: View {
                         selectedPlace = place
                         selectedReview = review
                         selectedTab = "마이"
-                    }
+                    },
+                    serverReviews: reviewViewModel.myReviews
                 )
+                .task { await reviewViewModel.loadMyReviews() }
             } else if let selectedPlace {
                 PlaceDetailView(
-                    place: selectedPlace,
+                    place: homeViewModel.detailPlace(fallback: selectedPlace),
                     savedPlaceIDs: $savedPlaceIDs,
                     onBack: {
                         withAnimation(.snappy(duration: 0.28)) {
@@ -233,7 +255,11 @@ struct HomeView: View {
                     },
                     onShowReviews: { isShowingReviewList = true },
                     onWriteReview: { isShowingReviewWrite = true },
-                    onReport: { isShowingInfoErrorReport = true }
+                    onReport: { isShowingInfoErrorReport = true },
+                    detail: homeViewModel.placeDetail,
+                    events: homeViewModel.placeEvents,
+                    recentReviews: reviewViewModel.placeReviews,
+                    reviewCount: reviewViewModel.reviewCount
                 )
             } else if selectedTab == "홈" {
                 if session.isGuest {
@@ -241,7 +267,8 @@ struct HomeView: View {
                         searchText: $searchText,
                         onSearch: { selectedTab = "검색" },
                         onSelectPlace: { selectedPlace = $0 },
-                        onLogin: { Task { await session.logout() } }
+                        onLogin: { Task { await session.logout() } },
+                        places: places
                     )
                 } else {
                     homeContent
@@ -250,7 +277,8 @@ struct HomeView: View {
                 SearchView(
                     searchText: $searchText,
                     onBack: { selectedTab = "홈" },
-                    onPlaceSelected: { selectedPlace = $0 }
+                    onPlaceSelected: { selectedPlace = $0 },
+                    fallbackPlaces: places
                 )
             } else if selectedTab == "찜" {
                 FavoritesView(
@@ -261,8 +289,10 @@ struct HomeView: View {
                         withAnimation(.snappy(duration: 0.28)) {
                             selectedPlace = place
                         }
-                    }
+                    },
+                    places: homeViewModel.places(for: savedPlaceIDs)
                 )
+                .task { await refreshFavorites() }
             } else if selectedTab == "마이" {
                 MyPageView(
                     onShowFavorites: { selectedTab = "찜" },
@@ -282,6 +312,79 @@ struct HomeView: View {
                 bottomNavigation
             }
         }
+        .task { await loadHome() }
+        .task(id: selectedPlace?.id) {
+            guard let placeId = selectedPlace?.id else { return }
+            await loadPlace(placeId: placeId)
+        }
+        .onChange(of: savedPlaceIDs) { oldIDs, newIDs in
+            syncFavorites(from: oldIDs, to: newIDs)
+        }
+        .alert("안내", isPresented: Binding(
+            get: { alertMessage != nil },
+            set: { if !$0 { clearAlerts() } }
+        )) {
+            Button("확인", role: .cancel) { clearAlerts() }
+        } message: {
+            Text(alertMessage ?? "")
+        }
+    }
+
+    // MARK: - 서버 통신
+
+    private func loadHome() async {
+        let favoriteIDs = await homeViewModel.loadHome(isGuest: session.isGuest)
+        if let firstPlace = homeViewModel.places.first, !places.contains(where: { $0.id == selectedMapPlaceID }) {
+            selectedMapPlaceID = firstPlace.id
+        }
+        applyServerFavorites(favoriteIDs)
+        if !session.isGuest {
+            await reviewViewModel.loadMyReviews()
+        }
+    }
+
+    private func loadPlace(placeId: String) async {
+        let isFavorited = await homeViewModel.loadDetail(placeId: placeId)
+        await reviewViewModel.loadPlaceReviews(placeId: placeId)
+        // 상세 응답의 찜 여부를 화면의 찜 목록에 맞춘다
+        if let isFavorited, !session.isGuest {
+            var ids = savedPlaceIDs
+            if isFavorited { ids.insert(placeId) } else { ids.remove(placeId) }
+            applyServerFavorites(ids)
+        }
+    }
+
+    private func refreshFavorites() async {
+        guard !session.isGuest else { return }
+        applyServerFavorites(await homeViewModel.loadFavorites())
+    }
+
+    private func applyServerFavorites(_ ids: Set<String>?) {
+        guard let ids, ids != savedPlaceIDs else { return }
+        isApplyingServerFavorites = true
+        savedPlaceIDs = ids
+    }
+
+    private func syncFavorites(from oldIDs: Set<String>, to newIDs: Set<String>) {
+        if isApplyingServerFavorites {
+            isApplyingServerFavorites = false
+            return
+        }
+        guard !session.isGuest else {
+            homeViewModel.alertMessage = "로그인 후 찜할 수 있어요."
+            applyServerFavorites(oldIDs)
+            return
+        }
+        Task {
+            let isSynced = await homeViewModel.syncFavorites(from: oldIDs, to: newIDs)
+            if !isSynced { applyServerFavorites(oldIDs) }
+        }
+    }
+
+    private func clearAlerts() {
+        homeViewModel.alertMessage = nil
+        reviewViewModel.alertMessage = nil
+        reportViewModel.alertMessage = nil
     }
 
     private var homeContent: some View {
@@ -390,7 +493,7 @@ struct HomeView: View {
         VStack(spacing: 12) {
             Capsule().fill(Color.mossLine).frame(width: 36, height: 4).padding(.top, 10)
             HStack {
-                Text("내 주변 명소 (27개)")
+                Text("내 주변 명소 (\(places.count)개)")
                     .font(.system(size: 16, weight: .heavy))
                     .foregroundStyle(Color.mossTextPrimary)
                 Spacer()
@@ -415,7 +518,7 @@ struct HomeView: View {
                     .foregroundStyle(Color.mossPrimaryGreen)
                 }
             }
-            Label("금호중앙중학교 앞에서 찾는 중", systemImage: "location.north.fill")
+            Label(homeViewModel.locationTitle, systemImage: "location.north.fill")
                 .font(.system(size: 12, weight: .bold))
                 .foregroundStyle(Color.mossPrimaryGreen)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -425,6 +528,14 @@ struct HomeView: View {
 
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 10) {
+                    if places.isEmpty {
+                        Text(homeViewModel.isLoadingPlaces ? "주변 장소를 불러오는 중이에요." : "주변에 등록된 공부 장소가 없어요.\n검색으로 다른 지역의 장소를 찾아보세요.")
+                            .font(.system(size: 13))
+                            .foregroundStyle(Color.mossTextMuted)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 24)
+                    }
                     ForEach(sortedPlaces) { place in
                         PlaceCard(place: place) {
                             selectedMapPlaceID = place.id

@@ -20,6 +20,7 @@ enum MerchantTab: String, CaseIterable, Identifiable {
 
 struct MerchantWorkspaceView: View {
     let onExit: () -> Void
+    @StateObject private var viewModel = MerchantViewModel()
     @State private var selectedTab: MerchantTab = .home
     @State private var selectedReview: MerchantReviewRecord?
     @State private var selectedReplyEdit: MerchantReviewRecord?
@@ -49,11 +50,13 @@ struct MerchantWorkspaceView: View {
                         withAnimation(.snappy(duration: 0.25)) { isShowingEventCreate = false }
                     },
                     onSubmit: { event in
-                        withAnimation(.snappy(duration: 0.3)) {
-                            merchantEvents.insert(event, at: 0)
-                            merchantEventWeeklyCount += 1
-                            merchantEventFilter = .pending
-                            isShowingEventCreate = false
+                        Task {
+                            guard await viewModel.createEvent(event) else { return }
+                            withAnimation(.snappy(duration: 0.3)) {
+                                merchantEventWeeklyCount += 1
+                                merchantEventFilter = .pending
+                                isShowingEventCreate = false
+                            }
                         }
                     }
                 )
@@ -65,18 +68,21 @@ struct MerchantWorkspaceView: View {
                         withAnimation(.snappy(duration: 0.25)) { self.selectedMerchantEvent = nil }
                     },
                     onSave: { event in
-                        withAnimation(.snappy(duration: 0.3)) {
-                            if let index = merchantEvents.firstIndex(where: { $0.id == event.id }) {
-                                merchantEvents[index] = event
+                        Task {
+                            guard await viewModel.updateEvent(event) else { return }
+                            withAnimation(.snappy(duration: 0.3)) {
+                                // 수정한 이벤트는 다시 운영 정책 검토를 거친다
+                                merchantEventFilter = .pending
+                                self.selectedMerchantEvent = nil
                             }
-                            merchantEventFilter = MerchantEventFilter(rawValue: event.status.rawValue) ?? .ongoing
-                            self.selectedMerchantEvent = nil
                         }
                     },
                     onDelete: {
-                        withAnimation(.snappy(duration: 0.3)) {
-                            merchantEvents.removeAll { $0.id == selectedMerchantEvent.id }
-                            self.selectedMerchantEvent = nil
+                        Task {
+                            guard await viewModel.deleteEvent(eventId: selectedMerchantEvent.id) else { return }
+                            withAnimation(.snappy(duration: 0.3)) {
+                                self.selectedMerchantEvent = nil
+                            }
                         }
                     }
                 )
@@ -152,10 +158,22 @@ struct MerchantWorkspaceView: View {
                         withAnimation(.snappy(duration: 0.25)) { isShowingReviewReport = false }
                     },
                     onSubmit: { reason, details in
-                        withAnimation(.snappy(duration: 0.28)) {
-                            submittedReport = MerchantReportSubmission(review: selectedReview, reason: reason, details: details)
-                            isShowingReviewReport = false
-                            isShowingReportStatus = true
+                        Task {
+                            guard let reportNumber = await viewModel.reportReview(
+                                reviewId: selectedReview.id,
+                                reasonText: reason,
+                                detail: details
+                            ) else { return }
+                            withAnimation(.snappy(duration: 0.28)) {
+                                submittedReport = MerchantReportSubmission(
+                                    review: selectedReview,
+                                    reason: reason,
+                                    details: details,
+                                    reportNumber: reportNumber
+                                )
+                                isShowingReviewReport = false
+                                isShowingReportStatus = true
+                            }
                         }
                     }
                 )
@@ -167,11 +185,17 @@ struct MerchantWorkspaceView: View {
                     onBack: {
                         withAnimation(.snappy(duration: 0.25)) { self.selectedReplyEdit = nil }
                     },
-                    onSave: { replyDrafts[selectedReplyEdit.id] = $0 },
+                    onSave: { reply in
+                        replyDrafts[selectedReplyEdit.id] = reply
+                        Task { await viewModel.saveReply(reviewId: selectedReplyEdit.id, content: reply) }
+                    },
                     onDelete: {
-                        withAnimation(.snappy(duration: 0.25)) {
-                            replyDrafts[selectedReplyEdit.id] = ""
-                            self.selectedReplyEdit = nil
+                        Task {
+                            guard await viewModel.saveReply(reviewId: selectedReplyEdit.id, content: "") else { return }
+                            withAnimation(.snappy(duration: 0.25)) {
+                                replyDrafts[selectedReplyEdit.id] = ""
+                                self.selectedReplyEdit = nil
+                            }
                         }
                     }
                 )
@@ -212,7 +236,10 @@ struct MerchantWorkspaceView: View {
                         withAnimation(.snappy(duration: 0.25)) { isShowingReviewReport = true }
                     },
                     onSaveDraft: { replyDrafts[selectedReview.id] = $0 },
-                    onSubmitReply: { replyDrafts[selectedReview.id] = $0 }
+                    onSubmitReply: { reply in
+                        replyDrafts[selectedReview.id] = reply
+                        Task { await viewModel.saveReply(reviewId: selectedReview.id, content: reply) }
+                    }
                 )
                 .transition(.move(edge: .trailing).combined(with: .opacity))
             } else {
@@ -234,7 +261,7 @@ struct MerchantWorkspaceView: View {
                         }
                     )
                 case .reviews:
-                    MerchantReviewManagementView(replyDrafts: replyDrafts, onSelectReview: { review in
+                    MerchantReviewManagementView(replyDrafts: replyDrafts, serverReviews: viewModel.reviews, onSelectReview: { review in
                         withAnimation(.snappy(duration: 0.25)) {
                             if review.reply == nil {
                                 selectedReview = review
@@ -275,6 +302,18 @@ struct MerchantWorkspaceView: View {
             merchantTabBar
         }
         .background(Color.mossBackground.ignoresSafeArea())
+        .task { await viewModel.load() }
+        .onReceive(viewModel.$events) { events in
+            if let events { merchantEvents = events }
+        }
+        .alert("안내", isPresented: Binding(
+            get: { viewModel.alertMessage != nil },
+            set: { if !$0 { viewModel.alertMessage = nil } }
+        )) {
+            Button("확인", role: .cancel) { }
+        } message: {
+            Text(viewModel.alertMessage ?? "")
+        }
     }
 
     private var merchantTabBar: some View {

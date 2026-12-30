@@ -43,11 +43,16 @@ struct MerchantReviewRecord: Identifiable, Equatable {
 struct MerchantReviewManagementView: View {
     let onSelectReview: (MerchantReviewRecord) -> Void
     let replyDrafts: [String: String]
+    /// 서버에서 불러온 리뷰. nil이면 화면 확인용 샘플을 보여준다.
+    let serverReviews: [MerchantReviewRecord]?
 
-    init(replyDrafts: [String: String] = [:], onSelectReview: @escaping (MerchantReviewRecord) -> Void) {
+    init(replyDrafts: [String: String] = [:], serverReviews: [MerchantReviewRecord]? = nil, onSelectReview: @escaping (MerchantReviewRecord) -> Void) {
         self.replyDrafts = replyDrafts
+        self.serverReviews = serverReviews
         self.onSelectReview = onSelectReview
     }
+
+    private var allReviews: [MerchantReviewRecord] { serverReviews ?? MerchantReviewRecord.preview }
 
     @State private var selectedFilter = "미답변"
     @State private var sortOrder = "최신순"
@@ -56,9 +61,9 @@ struct MerchantReviewManagementView: View {
     private var filteredReviews: [MerchantReviewRecord] {
         let reviews: [MerchantReviewRecord]
         switch selectedFilter {
-        case "미답변": reviews = MerchantReviewRecord.preview.filter { effectiveReply(for: $0) == nil }
-        case "답변완료": reviews = MerchantReviewRecord.preview.filter { effectiveReply(for: $0) != nil }
-        default: reviews = MerchantReviewRecord.preview
+        case "미답변": reviews = allReviews.filter { effectiveReply(for: $0) == nil }
+        case "답변완료": reviews = allReviews.filter { effectiveReply(for: $0) != nil }
+        default: reviews = allReviews
         }
         switch sortOrder {
         case "오래된순": return reviews.sorted { $0.date < $1.date }
@@ -120,7 +125,7 @@ struct MerchantReviewManagementView: View {
 
     private var summary: some View {
         HStack {
-            Text("전체 127개")
+            Text("전체 \(serverReviews?.count ?? 127)개")
                 .font(.system(size: 14, weight: .heavy))
                 .foregroundStyle(Color.mossTextPrimary)
             Spacer()

@@ -5,7 +5,9 @@ struct MerchantReportSubmission: Equatable {
     let reason: String
     let details: String
 
-    var displayNumber: String { "R-26010042" }
+    var reportNumber: String? = nil
+
+    var displayNumber: String { reportNumber ?? "R-26010042" }
 }
 
 struct MerchantReportStatusView: View {

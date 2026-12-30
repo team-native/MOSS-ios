@@ -14,11 +14,23 @@ struct MyReviewListView: View {
     @Binding var editedReviews: [String: PlaceReview]
     let onBack: () -> Void
     let onSelectReview: (Place, PlaceReview) -> Void
+    /// 서버에서 불러온 내 리뷰. nil이면 화면 확인용 샘플을 보여준다.
+    var serverReviews: [PlaceReview]? = nil
 
     @State private var isSearching = false
     @State private var searchText = ""
 
     private var entries: [MyReviewEntry] {
+        if let serverReviews {
+            return serverReviews
+                .map { review in
+                    let place = Place(id: review.placeID ?? review.id, name: review.placeName ?? "")
+                    return MyReviewEntry(place: place, review: review, imageName: thumbnailName(for: place))
+                }
+                .filter { entry in
+                    searchText.isEmpty || entry.place.name.localizedCaseInsensitiveContains(searchText) || entry.review.body.localizedCaseInsensitiveContains(searchText)
+                }
+        }
         let places = Place.preview
         let fixtures = [
             MyReviewEntry(
@@ -85,12 +97,13 @@ struct MyReviewListView: View {
             }
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 14) {
-                    Text("총 \(max(14 + submittedReviews.filter(\.isMine).count, entries.count))개의 리뷰")
+                    Text("총 \(serverReviews?.count ?? max(14 + submittedReviews.filter(\.isMine).count, entries.count))개의 리뷰")
                         .font(.system(size: 13, weight: .heavy))
                         .foregroundStyle(Color.mossTextPrimary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if entries.isEmpty {
-                        Text("검색 결과가 없어요")
+                        Text(searchText.isEmpty ? "작성한 리뷰가 없어요.\n방문한 장소의 리뷰를 작성해보세요." : "검색 결과가 없어요")
+                            .multilineTextAlignment(.center)
                             .font(.system(size: 14, weight: .bold))
                             .foregroundStyle(Color.mossTextMuted)
                             .frame(maxWidth: .infinity)

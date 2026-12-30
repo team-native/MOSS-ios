@@ -219,7 +219,10 @@ struct ReviewEditView: View {
             ownerReply: review.ownerReply,
             photoAssets: review.photoAssets,
             helpfulCount: review.helpfulCount,
-            isMine: review.isMine
+            isMine: review.isMine,
+            placeID: review.placeID,
+            placeName: review.placeName,
+            photoURLs: review.photoURLs
         )
         onSave(updatedReview)
     }
