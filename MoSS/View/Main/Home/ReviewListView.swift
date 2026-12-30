@@ -72,6 +72,10 @@ struct ReviewListView: View {
     var reviewCount: Int? = nil
     /// 체감 소음 분포 (조용함·보통 퍼센트)
     var noisePercentages: (quiet: Int, normal: Int)? = nil
+    var hasMoreReviews = false
+    var isLoadingMoreReviews = false
+    /// 목록 끝에 닿으면 호출한다. (다음 페이지 불러오기)
+    var onLoadMoreReviews: (() -> Void)? = nil
 
     @State private var sortOrder = "최신순"
 
@@ -111,6 +115,15 @@ struct ReviewListView: View {
                     LazyVStack(spacing: 12) {
                         ForEach(reviews) { review in
                             reviewCard(review)
+                                .onAppear {
+                                    if hasMoreReviews, review.id == reviews.last?.id { onLoadMoreReviews?() }
+                                }
+                        }
+                        if isLoadingMoreReviews {
+                            ProgressView()
+                                .tint(Color.mossPrimaryGreen)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 12)
                         }
                     }
                 }

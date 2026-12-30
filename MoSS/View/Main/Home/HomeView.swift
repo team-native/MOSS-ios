@@ -164,7 +164,10 @@ struct HomeView: View {
                     onWriteReview: { isShowingReviewWrite = true },
                     serverReviews: reviewViewModel.placeReviews,
                     reviewCount: reviewViewModel.reviewCount,
-                    noisePercentages: reviewViewModel.noisePercentages().map { ($0.quiet, $0.normal) }
+                    noisePercentages: reviewViewModel.noisePercentages().map { ($0.quiet, $0.normal) },
+                    hasMoreReviews: reviewViewModel.hasMorePlaceReviews,
+                    isLoadingMoreReviews: reviewViewModel.isLoadingMorePlaceReviews,
+                    onLoadMoreReviews: { Task { await reviewViewModel.loadMorePlaceReviews() } }
                 )
             } else if isShowingLocationPermission {
                 LocationPermissionView(

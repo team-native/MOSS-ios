@@ -280,7 +280,14 @@ struct MerchantWorkspaceView: View {
                         notificationSummary: viewModel.notificationSummary
                     )
                 case .reviews:
-                    MerchantReviewManagementView(replyDrafts: replyDrafts, serverReviews: viewModel.reviews, onSelectReview: { review in
+                    MerchantReviewManagementView(
+                        replyDrafts: replyDrafts,
+                        serverReviews: viewModel.reviews,
+                        totalCount: viewModel.dashboard?.totalReviewCount,
+                        hasMoreReviews: viewModel.hasMoreReviews,
+                        isLoadingMoreReviews: viewModel.isLoadingMoreReviews,
+                        onLoadMoreReviews: { Task { await viewModel.loadMoreReviews() } },
+                        onSelectReview: { review in
                         withAnimation(.snappy(duration: 0.25)) {
                             if review.reply == nil {
                                 selectedReview = review

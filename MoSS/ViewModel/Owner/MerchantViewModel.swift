@@ -13,6 +13,12 @@ final class MerchantViewModel: ObservableObject {
     /// 사업자 홈 알림 버튼에 보여줄 읽지 않은 알림 요약
     @Published var notificationSummary: String?
     @Published var alertMessage: String?
+    @Published private(set) var hasMoreReviews = false
+    @Published private(set) var isLoadingMoreReviews = false
+
+    /// 지금까지 불러온 리뷰의 마지막 페이지
+    private var reviewPage = 0
+    private static let reviewPageSize = 20
 
     /// 업주 매장 ID. 매장 목록 API가 없어 리뷰 응답의 placeId로 알아낸다.
     private(set) var placeId: String?
@@ -73,13 +79,42 @@ final class MerchantViewModel: ObservableObject {
 
     // MARK: - 리뷰·답글
 
+    /// 답글 저장 뒤에도 보던 위치가 유지되도록 이미 불러온 페이지까지 다시 불러온다.
     func loadReviews() async {
+        var loaded: [MerchantReviewRecord] = []
+        var lastPage = 0
+        var hasNext = false
         do {
-            let response = try await businessService.fetchReviews(placeId: placeId, filter: .all, page: 0, size: 100)
-            placeId = response.placeId
-            reviews = response.reviews.map(MerchantReviewRecord.init(dto:))
+            for page in 0...reviewPage {
+                let response = try await businessService.fetchReviews(placeId: placeId, filter: .all, page: page, size: Self.reviewPageSize)
+                placeId = response.placeId
+                loaded += response.reviews.map(MerchantReviewRecord.init(dto:))
+                lastPage = page
+                hasNext = response.hasNext
+                if !hasNext { break }
+            }
+            reviews = loaded.uniquedByID()
+            reviewPage = lastPage
+            hasMoreReviews = hasNext
         } catch {
             // 업주 계정이 아니거나 매장이 연결되지 않았으면 샘플 화면을 유지한다
+        }
+    }
+
+    /// 리뷰 목록 끝에 닿으면 다음 페이지를 이어 붙인다.
+    func loadMoreReviews() async {
+        guard hasMoreReviews, !isLoadingMoreReviews, let current = reviews else { return }
+        isLoadingMoreReviews = true
+        defer { isLoadingMoreReviews = false }
+
+        do {
+            let nextPage = reviewPage + 1
+            let response = try await businessService.fetchReviews(placeId: placeId, filter: .all, page: nextPage, size: Self.reviewPageSize)
+            reviews = (current + response.reviews.map(MerchantReviewRecord.init(dto:))).uniquedByID()
+            reviewPage = nextPage
+            hasMoreReviews = response.hasNext
+        } catch {
+            alertMessage = "리뷰를 더 불러오지 못했습니다.\n잠시 후 다시 시도해주세요."
         }
     }
 
@@ -180,5 +215,13 @@ final class MerchantViewModel: ObservableObject {
         case 409: return "이미 답글이 등록된 리뷰예요."
         default: return "답글을 저장하지 못했습니다.\n잠시 후 다시 시도해주세요."
         }
+    }
+}
+
+private extension Array where Element == MerchantReviewRecord {
+    /// 새 리뷰가 추가되면 페이지가 밀려 같은 리뷰가 다시 올 수 있어 처음 것만 남긴다
+    func uniquedByID() -> [MerchantReviewRecord] {
+        var seen = Set<String>()
+        return filter { seen.insert($0.id).inserted }
     }
 }
