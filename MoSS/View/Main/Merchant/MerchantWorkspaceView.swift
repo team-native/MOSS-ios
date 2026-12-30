@@ -279,6 +279,7 @@ struct MerchantWorkspaceView: View {
                         operatingHours: viewModel.place?.operatingHours,
                         notificationSummary: viewModel.notificationSummary
                     )
+                    .refreshable { await viewModel.load() }
                 case .reviews:
                     MerchantReviewManagementView(
                         replyDrafts: replyDrafts,
@@ -296,6 +297,7 @@ struct MerchantWorkspaceView: View {
                             }
                         }
                     })
+                    .refreshable { await viewModel.load() }
                 case .store:
                     MerchantStoreManagementView(
                         onSelectDestination: { destination in
