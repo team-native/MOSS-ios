@@ -9,10 +9,14 @@ final class ReviewViewModel: ObservableObject {
     @Published private(set) var noiseDistribution: NoiseDistributionDTO?
     @Published private(set) var myReviews: [PlaceReview] = []
     @Published private(set) var isLoading = false
+    @Published private(set) var hasMorePlaceReviews = false
+    @Published private(set) var isLoadingMorePlaceReviews = false
     @Published var alertMessage: String?
 
     private let reviewService: ReviewServiceProtocol
     private var loadedPlaceID: String?
+    private var placeReviewPage = 0
+    private static let placeReviewPageSize = 20
 
     init(reviewService: ReviewServiceProtocol = ReviewService()) {
         self.reviewService = reviewService
@@ -32,18 +36,45 @@ final class ReviewViewModel: ObservableObject {
         defer { isLoading = false }
 
         do {
-            let response = try await reviewService.fetchPlaceReviews(placeId: placeId, page: 0, size: 100)
-            let myReviewIDs = Set(myReviews.map(\.id))
-            placeReviews = response.reviews.map { dto in
-                let review = PlaceReview(dto: dto, placeID: placeId)
-                // 장소 리뷰 API에는 작성자 정보가 없어 내 리뷰 목록과 ID로 맞춰 본인 리뷰를 표시한다
-                return myReviewIDs.contains(review.id) ? review.markedAsMine() : review
-            }
+            let response = try await reviewService.fetchPlaceReviews(placeId: placeId, page: 0, size: Self.placeReviewPageSize)
+            placeReviews = makePlaceReviews(response, placeId: placeId)
+            placeReviewPage = 0
+            hasMorePlaceReviews = response.hasNext
             reviewCount = response.reviewCount
             averageRating = response.averageRating
             noiseDistribution = response.noiseDistribution
         } catch {
             alertMessage = "리뷰를 불러오지 못했습니다.\n잠시 후 다시 시도해주세요."
+        }
+    }
+
+    /// 리뷰 목록 끝에 닿으면 다음 페이지를 이어 붙인다.
+    func loadMorePlaceReviews() async {
+        guard hasMorePlaceReviews, !isLoadingMorePlaceReviews, let placeId = loadedPlaceID else { return }
+        isLoadingMorePlaceReviews = true
+        defer { isLoadingMorePlaceReviews = false }
+
+        do {
+            let nextPage = placeReviewPage + 1
+            let response = try await reviewService.fetchPlaceReviews(placeId: placeId, page: nextPage, size: Self.placeReviewPageSize)
+            // 불러오는 사이 다른 장소로 이동했으면 버린다
+            guard loadedPlaceID == placeId else { return }
+            let loadedIDs = Set(placeReviews.map(\.id))
+            // 새 리뷰가 추가되면 페이지가 밀려 같은 리뷰가 다시 올 수 있다
+            placeReviews += makePlaceReviews(response, placeId: placeId).filter { !loadedIDs.contains($0.id) }
+            placeReviewPage = nextPage
+            hasMorePlaceReviews = response.hasNext
+        } catch {
+            alertMessage = "리뷰를 더 불러오지 못했습니다.\n잠시 후 다시 시도해주세요."
+        }
+    }
+
+    private func makePlaceReviews(_ response: PlaceReviewsResponse, placeId: String) -> [PlaceReview] {
+        let myReviewIDs = Set(myReviews.map(\.id))
+        return response.reviews.map { dto in
+            let review = PlaceReview(dto: dto, placeID: placeId)
+            // 장소 리뷰 API에는 작성자 정보가 없어 내 리뷰 목록과 ID로 맞춰 본인 리뷰를 표시한다
+            return myReviewIDs.contains(review.id) ? review.markedAsMine() : review
         }
     }
 

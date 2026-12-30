@@ -45,10 +45,27 @@ struct MerchantReviewManagementView: View {
     let replyDrafts: [String: String]
     /// 서버에서 불러온 리뷰. nil이면 화면 확인용 샘플을 보여준다.
     let serverReviews: [MerchantReviewRecord]?
+    /// 서버의 전체 리뷰 수. 목록은 페이지 단위로 불러와 개수가 다를 수 있다.
+    let totalCount: Int?
+    let hasMoreReviews: Bool
+    let isLoadingMoreReviews: Bool
+    let onLoadMoreReviews: (() -> Void)?
 
-    init(replyDrafts: [String: String] = [:], serverReviews: [MerchantReviewRecord]? = nil, onSelectReview: @escaping (MerchantReviewRecord) -> Void) {
+    init(
+        replyDrafts: [String: String] = [:],
+        serverReviews: [MerchantReviewRecord]? = nil,
+        totalCount: Int? = nil,
+        hasMoreReviews: Bool = false,
+        isLoadingMoreReviews: Bool = false,
+        onLoadMoreReviews: (() -> Void)? = nil,
+        onSelectReview: @escaping (MerchantReviewRecord) -> Void
+    ) {
         self.replyDrafts = replyDrafts
         self.serverReviews = serverReviews
+        self.totalCount = totalCount
+        self.hasMoreReviews = hasMoreReviews
+        self.isLoadingMoreReviews = isLoadingMoreReviews
+        self.onLoadMoreReviews = onLoadMoreReviews
         self.onSelectReview = onSelectReview
     }
 
@@ -100,6 +117,15 @@ struct MerchantReviewManagementView: View {
                     LazyVStack(spacing: 10) {
                         ForEach(filteredReviews) { review in
                             reviewCard(review)
+                                .onAppear {
+                                    if hasMoreReviews, review.id == filteredReviews.last?.id { onLoadMoreReviews?() }
+                                }
+                        }
+                        if isLoadingMoreReviews {
+                            ProgressView()
+                                .tint(Color.mossPrimaryGreen)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 12)
                         }
                     }
                 }
@@ -145,7 +171,7 @@ struct MerchantReviewManagementView: View {
 
     private var summary: some View {
         HStack {
-            Text(searchQuery.isEmpty ? "전체 \(serverReviews?.count ?? 127)개" : "'\(searchQuery)' 검색 결과 \(searchedReviews.count)개")
+            Text(searchQuery.isEmpty ? "전체 \(totalCount ?? serverReviews?.count ?? 127)개" : "'\(searchQuery)' 검색 결과 \(searchedReviews.count)개")
                 .font(.system(size: 14, weight: .heavy))
                 .foregroundStyle(Color.mossTextPrimary)
             Spacer()
