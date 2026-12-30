@@ -8,12 +8,15 @@ protocol Endpoint {
     var queryItems: [URLQueryItem]? { get }
     /// Authorization 헤더가 필요한 API인지 여부
     var requiresAuth: Bool { get }
+    /// 파일 업로드 API는 JSON body 대신 multipart 본문을 사용한다.
+    var multipartForm: MultipartFormData? { get }
 }
 
 extension Endpoint {
     var body: Encodable? { nil }
     var queryItems: [URLQueryItem]? { nil }
     var requiresAuth: Bool { false }
+    var multipartForm: MultipartFormData? { nil }
 
     func makeRequest(baseURL: URL = APIConfig.baseURL, accessToken: String? = nil) throws -> URLRequest {
         guard var components = URLComponents(
@@ -32,7 +35,10 @@ extension Endpoint {
         request.httpMethod = method.rawValue
         request.setValue("application/json", forHTTPHeaderField: "Accept")
 
-        if let body {
+        if let multipartForm {
+            request.setValue(multipartForm.contentType, forHTTPHeaderField: "Content-Type")
+            request.httpBody = multipartForm.makeBody()
+        } else if let body {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try JSONEncoder().encode(body)
         }
