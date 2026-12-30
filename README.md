@@ -48,3 +48,12 @@ MoSS
 - Branch: `main` / `develop` / `feature/기능명` / `fix/기능명` / `refactor/기능명`
 - Commit: `type: 내용` (feat, fix, design, refactor, docs, chore)
 - PR 제목: `[Feat] 리뷰 작성 기능 추가`
+
+## 서버 주소
+- `MoSS/Core/Network/APIConfig.swift`의 `Server`에서 바꿉니다.
+  - Debug 빌드: `development` 주소
+  - Release 빌드: `production` 주소
+- 로컬 서버로 잠깐 테스트할 때는 코드를 고치지 않고 Xcode에서 바꿀 수 있어요. (Debug 빌드에서만 적용)
+  1. Product › Scheme › Edit Scheme… › Run › Arguments
+  2. Environment Variables에 `MOSS_API_BASE_URL` = `https://내-서버-주소` 추가
+- http 주소를 쓰려면 ATS 예외 설정이 따로 필요합니다.
