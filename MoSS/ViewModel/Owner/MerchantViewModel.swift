@@ -1,0 +1,149 @@
+import Foundation
+
+/// 사업자 화면의 리뷰·답글·리뷰 신고·이벤트를 담당한다.
+@MainActor
+final class MerchantViewModel: ObservableObject {
+    /// 서버에서 불러오기 전에는 nil이며, 그동안 화면은 샘플 데이터를 보여준다.
+    @Published private(set) var reviews: [MerchantReviewRecord]?
+    @Published private(set) var events: [MerchantEventRecord]?
+    @Published private(set) var verification: BusinessVerificationDTO?
+    @Published var alertMessage: String?
+
+    /// 업주 매장 ID. 매장 목록 API가 없어 리뷰 응답의 placeId로 알아낸다.
+    private(set) var placeId: String?
+
+    private let businessService: BusinessServiceProtocol
+    private let reviewService: ReviewServiceProtocol
+
+    init(
+        placeId: String? = nil,
+        businessService: BusinessServiceProtocol = BusinessService(),
+        reviewService: ReviewServiceProtocol = ReviewService()
+    ) {
+        self.placeId = placeId
+        self.businessService = businessService
+        self.reviewService = reviewService
+    }
+
+    func load() async {
+        await loadVerification()
+        await loadReviews()
+        await loadEvents()
+    }
+
+    func loadVerification() async {
+        // 신청 내역이 없으면 404가 오므로 알림 없이 넘어간다
+        verification = try? await businessService.fetchMyVerification()
+    }
+
+    // MARK: - 리뷰·답글
+
+    func loadReviews() async {
+        do {
+            let response = try await businessService.fetchReviews(placeId: placeId, filter: .all, page: 0, size: 100)
+            placeId = response.placeId
+            reviews = response.reviews.map(MerchantReviewRecord.init(dto:))
+        } catch {
+            // 업주 계정이 아니거나 매장이 연결되지 않았으면 샘플 화면을 유지한다
+        }
+    }
+
+    /// 답글이 없으면 새로 등록하고, 있으면 수정한다. 빈 내용이면 삭제한다.
+    @discardableResult
+    func saveReply(reviewId: String, content: String) async -> Bool {
+        let trimmed = content.trimmingCharacters(in: .whitespacesAndNewlines)
+        let hasReply = reviews?.first(where: { $0.id == reviewId })?.reply != nil
+        do {
+            if trimmed.isEmpty {
+                guard hasReply else { return true }
+                try await businessService.deleteReply(reviewId: reviewId)
+            } else if hasReply {
+                _ = try await businessService.updateReply(reviewId: reviewId, content: trimmed)
+            } else {
+                _ = try await businessService.createReply(reviewId: reviewId, content: trimmed)
+            }
+            await loadReviews()
+            return true
+        } catch let error as APIError {
+            alertMessage = replyErrorMessage(error)
+        } catch {
+            alertMessage = APIError.unknown.userMessage
+        }
+        return false
+    }
+
+    /// 접수 번호를 반환한다.
+    func reportReview(reviewId: String, reasonText: String, detail: String) async -> String? {
+        let request = ReviewReportRequest(reason: ReviewReportReason(displayText: reasonText), detail: detail)
+        do {
+            return try await reviewService.reportReview(reviewId: reviewId, request).reportNumber
+        } catch let error as APIError {
+            alertMessage = error.statusCode == 409 ? "이미 신고한 리뷰예요." : "신고를 접수하지 못했습니다.\n잠시 후 다시 시도해주세요."
+        } catch {
+            alertMessage = APIError.unknown.userMessage
+        }
+        return nil
+    }
+
+    // MARK: - 이벤트
+
+    func loadEvents() async {
+        guard let placeId else { return }
+        do {
+            events = try await businessService.fetchEvents(placeId: placeId).map(MerchantEventRecord.init(dto:))
+        } catch {
+            alertMessage = "이벤트 목록을 불러오지 못했습니다.\n잠시 후 다시 시도해주세요."
+        }
+    }
+
+    func createEvent(_ event: MerchantEventRecord) async -> Bool {
+        guard let placeId = requirePlaceId() else { return false }
+        return await performEventChange {
+            _ = try await self.businessService.createEvent(placeId: placeId, event.makeRequest())
+        }
+    }
+
+    func updateEvent(_ event: MerchantEventRecord) async -> Bool {
+        guard let placeId = requirePlaceId() else { return false }
+        return await performEventChange {
+            _ = try await self.businessService.updateEvent(placeId: placeId, eventId: event.id, event.makeRequest())
+        }
+    }
+
+    func deleteEvent(eventId: String) async -> Bool {
+        guard let placeId = requirePlaceId() else { return false }
+        return await performEventChange {
+            try await self.businessService.deleteEvent(placeId: placeId, eventId: eventId)
+        }
+    }
+
+    private func performEventChange(_ change: () async throws -> Void) async -> Bool {
+        do {
+            try await change()
+            await loadEvents()
+            return true
+        } catch let error as APIError {
+            // 주간 등록 횟수 초과·기간 오류 등은 서버 메시지를 그대로 보여준다
+            alertMessage = [400, 409].contains(error.statusCode ?? 0) ? error.userMessage : "이벤트를 저장하지 못했습니다.\n잠시 후 다시 시도해주세요."
+        } catch {
+            alertMessage = APIError.unknown.userMessage
+        }
+        return false
+    }
+
+    private func requirePlaceId() -> String? {
+        guard let placeId else {
+            alertMessage = "연결된 매장 정보를 찾지 못했어요.\n사업자 인증이 승인된 뒤 다시 시도해주세요."
+            return nil
+        }
+        return placeId
+    }
+
+    private func replyErrorMessage(_ error: APIError) -> String {
+        switch error.statusCode {
+        case 403: return "답글 수정 가능 기간이 지났거나 권한이 없어요."
+        case 409: return "이미 답글이 등록된 리뷰예요."
+        default: return "답글을 저장하지 못했습니다.\n잠시 후 다시 시도해주세요."
+        }
+    }
+}

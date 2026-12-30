@@ -5,9 +5,10 @@ struct FavoritesView: View {
     @Binding var sortOrder: String
     let onExplore: () -> Void
     let onSelectPlace: (Place) -> Void
+    var places: [Place] = Place.preview
 
     private var savedPlaces: [Place] {
-        let places = Place.preview.filter { savedPlaceIDs.contains($0.id) }
+        let places = places.filter { savedPlaceIDs.contains($0.id) }
         switch sortOrder {
         case "이름순":
             return places.sorted { $0.name < $1.name }

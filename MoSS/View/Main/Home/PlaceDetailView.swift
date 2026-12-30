@@ -7,6 +7,10 @@ struct PlaceDetailView: View {
     let onShowReviews: () -> Void
     let onWriteReview: () -> Void
     let onReport: () -> Void
+    var detail: PlaceDetailDTO? = nil
+    var events: [PlaceEventDTO] = []
+    var recentReviews: [PlaceReview] = []
+    var reviewCount: Int? = nil
 
     @State private var isShowingFavoriteUndo = false
 
@@ -142,8 +146,8 @@ struct PlaceDetailView: View {
     private var quickStats: some View {
         HStack(spacing: 0) {
             stat(title: "시간당 요금", value: "₩\(place.hourlyPrice.formatted())")
-            stat(title: "학교와의 거리", value: "도보 3분", valueColor: .mossPrimaryGreen)
-            stat(title: "운영 시간", value: "09:00~23:00")
+            stat(title: "학교와의 거리", value: place.distance.isEmpty ? "-" : place.distance, valueColor: .mossPrimaryGreen)
+            stat(title: "운영 시간", value: detail?.operatingHours ?? "-")
             stat(title: "평균 별점", value: "★ \(place.rating)", valueColor: .mossWarning)
         }
         .padding(.vertical, 11)
@@ -170,8 +174,8 @@ struct PlaceDetailView: View {
         VStack(alignment: .leading, spacing: 8) {
             sectionTitle("구비 시설")
             ViewThatFits(in: .horizontal) {
-                amenityChips(["무료 기가 와이파이", "개인 콘센트 완비", "소음 억제 백색소음기"])
-                amenityChips(["와이파이", "콘센트", "백색소음기"])
+                amenityChips(facilityTitles)
+                amenityChips(Array(facilityTitles.prefix(3)))
             }
         }
     }
@@ -191,6 +195,18 @@ struct PlaceDetailView: View {
         }
     }
 
+    private var facilityTitles: [String] {
+        let titles = detail?.facilityTitles ?? []
+        return titles.isEmpty ? ["등록된 시설 정보 없음"] : titles
+    }
+
+    private var eventSubtitle: String {
+        guard let event = events.first else { return "새 이벤트가 등록되면 이곳에 표시돼요." }
+        let period = "~\(DateText.day(from: event.endDate))"
+        guard let content = event.content, !content.isEmpty else { return period }
+        return "\(content) (\(period))"
+    }
+
     private var eventSection: some View {
         VStack(alignment: .leading, spacing: 9) {
             sectionTitle("진행 중인 이벤트 / 공지")
@@ -199,10 +215,10 @@ struct PlaceDetailView: View {
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(Color.mossWarning)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("기말고사 응원 학생 10% 추가 할인")
+                    Text(events.first?.title ?? "진행 중인 이벤트가 없어요")
                         .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(Color(hex: 0x7A4E1B))
-                    Text("학생증 제시 시 라멘 무료 증정 (~12/20)")
+                    Text(eventSubtitle)
                         .font(.system(size: 10))
                         .foregroundStyle(Color(hex: 0x9E6E34))
                 }
@@ -234,7 +250,7 @@ struct PlaceDetailView: View {
                     }
                 }
             } label: {
-                Label(isFavorite ? "찜 2.4k" : "찜 해제됨", systemImage: isFavorite ? "heart" : "heart.slash")
+                Label(isFavorite ? "찜" : "찜 해제됨", systemImage: isFavorite ? "heart" : "heart.slash")
                     .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(isFavorite ? Color.mossPrimaryGreen : Color.mossTextMuted)
                     .frame(height: 44)
@@ -262,14 +278,22 @@ struct PlaceDetailView: View {
     private var reviewsPreview: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                sectionTitle("최근 리뷰 (127개)")
+                sectionTitle("최근 리뷰 (\(reviewCount ?? recentReviews.count)개)")
                 Spacer()
                 Button("전체 보기", action: onShowReviews)
                     .font(.system(size: 12, weight: .bold))
                 .foregroundStyle(Color.mossPrimaryGreen)
             }
-            reviewCard(name: "제초 5급 노리는 햄스터", rating: "4.8", body: "시끄러운 토끼도 없고 조용해서 너무 좋아요!! 귀여운 사자가 가끔 라멘도 줘서 행복하게 공부가 잘 됩니당")
-            reviewCard(name: "세상에서 젤 귀여운 다람쥐", rating: "3.5", body: "방문한 것에 비해 조금 초라하고 아쉬웠지만, 조용해서 좋은 곳이에요.")
+            if recentReviews.isEmpty {
+                Text("아직 작성된 리뷰가 없어요.\n방문한 경험을 첫 리뷰로 남겨보세요.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color.mossTextMuted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                ForEach(recentReviews.prefix(2)) { review in
+                    reviewCard(name: review.author, rating: review.rating, body: review.body)
+                }
+            }
         }
     }
 

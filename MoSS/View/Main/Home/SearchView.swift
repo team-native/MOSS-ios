@@ -4,13 +4,16 @@ struct SearchView: View {
     @Binding var searchText: String
     let onBack: () -> Void
     let onPlaceSelected: (Place) -> Void
+    /// 비회원이거나 검색 전일 때 보여줄 주변 장소
+    var fallbackPlaces: [Place] = Place.preview
 
+    @StateObject private var viewModel = SearchViewModel()
     @State private var isShowingFilters = false
     @State private var noiseLevel = "조용함"
     @State private var distance = "500m 내외"
     @State private var maxPrice = 4_000.0
     @State private var selectedAmenities: Set<String> = ["와이파이"]
-    @State private var recentSearches = ["에이밍 스터디 카페", "운암 도서관", "노트북 가능 카페", "조용한 스터디룸"]
+    @State private var recentSearches: [String] = []
     @State private var sortOrder = "거리순"
 
     private let noiseOptions = ["조용함", "보통", "대화 가능"]
@@ -18,8 +21,11 @@ struct SearchView: View {
     private let amenities = ["콘센트 많음", "와이파이", "외부음식 취사 가능", "스터디룸 보유", "노트북 타이핑 가능", "통화 전용룸"]
 
     private var filteredPlaces: [Place] {
+        // 서버 검색 결과는 필터·정렬이 이미 적용되어 있다
+        if viewModel.hasSearched { return viewModel.results }
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let matches = Place.preview.filter { place in
+        if query.isEmpty { return fallbackPlaces }
+        let matches = fallbackPlaces.filter { place in
             let matchesQuery = query.isEmpty || place.name.localizedCaseInsensitiveContains(query) || place.details.localizedCaseInsensitiveContains(query) || place.address.localizedCaseInsensitiveContains(query)
             let matchesNoise = noiseLevel != "조용함" || place.noiseLevel != "보통"
             let matchesDistance = distanceValue.map { (Int(place.distance.replacingOccurrences(of: "m", with: "")) ?? .max) <= $0 } ?? true
@@ -55,6 +61,40 @@ struct SearchView: View {
             }
         }
         .background(Color.mossBackground.ignoresSafeArea())
+        .onSubmit(of: .text) { runSearch() }
+        .onChange(of: isShowingFilters) { _, isShowing in
+            if !isShowing { runSearch() }
+        }
+        .onChange(of: sortOrder) { runSearch() }
+        .onReceive(viewModel.$recentSearches) { items in
+            recentSearches = items.map(\.query)
+        }
+        .task {
+            await viewModel.loadRecentSearches()
+            runSearch()
+        }
+        .alert("안내", isPresented: Binding(
+            get: { viewModel.alertMessage != nil },
+            set: { if !$0 { viewModel.alertMessage = nil } }
+        )) {
+            Button("확인", role: .cancel) {}
+        } message: {
+            Text(viewModel.alertMessage ?? "")
+        }
+    }
+
+    private func runSearch() {
+        Task {
+            await viewModel.search(
+                text: searchText,
+                noiseText: noiseLevel,
+                distanceMeters: distanceValue ?? (distance == "1km 이상" ? nil : 1000),
+                maxPrice: Int(maxPrice),
+                amenities: selectedAmenities,
+                sortText: sortOrder,
+                fallbackPlaces: fallbackPlaces
+            )
+        }
     }
 
     private var resultsScreen: some View {
@@ -211,7 +251,10 @@ struct SearchView: View {
                                 }
                                 .buttonStyle(.plain)
                                 .contextMenu {
-                                    Button("검색어 삭제", systemImage: "trash") { recentSearches.removeAll { $0 == item } }
+                                    Button("검색어 삭제", systemImage: "trash") {
+                                        recentSearches.removeAll { $0 == item }
+                                        Task { await viewModel.deleteRecentSearch(query: item) }
+                                    }
                                 }
                             }
                         }

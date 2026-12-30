@@ -12,6 +12,9 @@ struct PlaceReview: Identifiable {
     let photoAssets: [String]
     let helpfulCount: Int
     let isMine: Bool
+    var placeID: String? = nil
+    var placeName: String? = nil
+    var photoURLs: [String] = []
 
     static let preview = [
         PlaceReview(
@@ -65,12 +68,16 @@ struct ReviewListView: View {
     let onBack: () -> Void
     let onSelectReview: (PlaceReview) -> Void
     let onWriteReview: () -> Void
+    var serverReviews: [PlaceReview] = PlaceReview.preview
+    var reviewCount: Int? = nil
+    /// 체감 소음 분포 (조용함·보통 퍼센트)
+    var noisePercentages: (quiet: Int, normal: Int)? = nil
 
     @State private var sortOrder = "최신순"
 
     private var reviews: [PlaceReview] {
         let placeReviews = submittedReviews.filter { reviewPlaces[$0.id]?.id == place.id }
-        let visibleReviews = (placeReviews + PlaceReview.preview)
+        let visibleReviews = (placeReviews + serverReviews)
             .filter { !removedReviewIDs.contains($0.id) }
             .map { editedReviews[$0.id] ?? $0 }
         switch sortOrder {
@@ -161,7 +168,7 @@ struct ReviewListView: View {
                             .foregroundStyle(Color.mossWarning)
                     }
                 }
-                Text("총 127개의 리뷰")
+                Text("총 \(reviewCount ?? reviews.count)개의 리뷰")
                     .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(Color.mossTextMuted)
             }
@@ -175,8 +182,8 @@ struct ReviewListView: View {
                 Text("체감 소음 분포")
                     .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(Color.mossBrandSage)
-                noiseRow(title: "조용함", percentage: 82)
-                noiseRow(title: "보통", percentage: 15)
+                noiseRow(title: "조용함", percentage: noisePercentages?.quiet ?? 82)
+                noiseRow(title: "보통", percentage: noisePercentages?.normal ?? 15)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }

@@ -26,7 +26,7 @@ struct InfoErrorReportResultView: View {
                     reportSummary
                     localPreviewNotice
                     Button(action: onViewLocalDetails) {
-                        Text("로컬 미리보기 상세 보기")
+                        Text("제보 상세 보기")
                             .font(.system(size: 14, weight: .heavy))
                             .foregroundStyle(.white)
                             .frame(maxWidth: .infinity)
@@ -34,7 +34,7 @@ struct InfoErrorReportResultView: View {
                             .background(Color.mossDarkAction, in: RoundedRectangle(cornerRadius: 12))
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("로컬 미리보기 상세 보기")
+                    .accessibilityLabel("제보 상세 보기")
                     Button(action: onReturnToPlace) {
                         Text("장소 상세로 돌아가기")
                             .font(.system(size: 14, weight: .heavy))
@@ -66,7 +66,7 @@ struct InfoErrorReportResultView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("장소 상세로 돌아가기")
             Spacer()
-            Text("제보 미리보기")
+            Text("제보 완료")
                 .font(.system(size: 16, weight: .heavy))
                 .foregroundStyle(Color.mossTextPrimary)
             Spacer()
@@ -90,11 +90,11 @@ struct InfoErrorReportResultView: View {
             .background(Color(hex: 0xE3ECE7), in: Circle())
             .symbolEffect(.bounce, value: report.id)
 
-            Text("제보 내용이 준비됐어요")
+            Text("제보가 접수되었어요")
                 .font(.system(size: 18, weight: .black))
                 .foregroundStyle(Color.mossTextPrimary)
                 .multilineTextAlignment(.center)
-            Text("제보 내용은 앱 실행 중 화면 미리보기 상태로만 유지돼요.\n앱을 종료하면 사라지며, 실제 접수·사진 전송·알림은 서버 연결 후 제공됩니다.")
+            Text("검토 후 정보에 반영되면 알림으로 안내해 드려요.\n처리 상태는 마이페이지 제보 내역에서 확인할 수 있어요.")
                 .font(.system(size: 12))
                 .foregroundStyle(Color.mossBrandSage)
                 .multilineTextAlignment(.center)
@@ -119,7 +119,7 @@ struct InfoErrorReportResultView: View {
                     .padding(.vertical, 5)
                     .background(Color(hex: 0xF0ECE8), in: RoundedRectangle(cornerRadius: 6))
             }
-            Text("로컬 번호 \(report.displayNumber) · \(submittedDate)")
+            Text("접수 번호 \(report.displayNumber) · \(submittedDate)")
                 .font(.system(size: 10))
                 .foregroundStyle(Color.mossTextMuted)
         }

@@ -3,7 +3,10 @@ import SwiftUI
 struct ReviewReportView: View {
     let review: PlaceReview
     let onBack: () -> Void
+    /// 신고 사유와 상세 내용을 서버에 보낸다. 성공하면 true
+    var onSubmit: ((String, String) async -> Bool)? = nil
 
+    @State private var isSubmitting = false
     @State private var selectedReason = "광고·도배"
     @State private var details = ""
     @State private var isShowingLocalSubmissionNotice = false
@@ -21,16 +24,16 @@ struct ReviewReportView: View {
                     detailsField
                     privacyNotice
                     Button {
-                        isShowingLocalSubmissionNotice = true
+                        submitReport()
                     } label: {
-                        Text("신고 접수")
+                        Text(isSubmitting ? "접수 중..." : "신고 접수")
                             .font(.system(size: 14, weight: .heavy))
                             .foregroundStyle(.white)
                             .frame(maxWidth: .infinity)
                             .frame(height: 50)
                             .background(Color.mossPrimaryGreen, in: RoundedRectangle(cornerRadius: 12))
                     }
-                    .disabled(details.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(details.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSubmitting)
                     .opacity(details.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.55 : 1)
                 }
                 .padding(.horizontal, 24)
@@ -38,10 +41,25 @@ struct ReviewReportView: View {
             }
         }
         .background(Color.mossBackground.ignoresSafeArea())
-        .alert("신고 내용 확인", isPresented: $isShowingLocalSubmissionNotice) {
+        .alert("신고가 접수되었어요", isPresented: $isShowingLocalSubmissionNotice) {
             Button("확인", action: onBack)
         } message: {
-            Text("화면 미리보기에서는 신고 내용만 확인합니다. 실제 신고 접수는 서버 연결 후 제공됩니다.")
+            Text("운영 정책에 따라 검토 후 처리 결과를 알림으로 안내해 드려요.")
+        }
+    }
+
+    private func submitReport() {
+        guard let onSubmit else {
+            isShowingLocalSubmissionNotice = true
+            return
+        }
+        isSubmitting = true
+        Task {
+            let isSubmitted = await onSubmit(selectedReason, details.trimmingCharacters(in: .whitespacesAndNewlines))
+            isSubmitting = false
+            if isSubmitted {
+                isShowingLocalSubmissionNotice = true
+            }
         }
     }
 

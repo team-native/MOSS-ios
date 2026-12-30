@@ -41,7 +41,7 @@ struct AccountDeletionCompleteView: View {
         .alert("계정 복구 안내", isPresented: $isShowingRecoveryGuide) {
             Button("확인", role: .cancel) { }
         } message: {
-            Text("탈퇴일로부터 30일 이내에 기존 이메일로 로그인하면 계정을 복구할 수 있습니다. 서버 연동 전에는 실제 계정 상태가 변경되지 않습니다.")
+            Text("탈퇴일로부터 30일 이내에 기존 이메일로 로그인하면 계정을 복구할 수 있습니다.")
         }
     }
 

@@ -5,11 +5,12 @@ struct GuestPreviewView: View {
     let onSearch: () -> Void
     let onSelectPlace: (Place) -> Void
     let onLogin: () -> Void
+    var places: [Place] = Place.preview
 
     @State private var sortOrder = "거리순"
 
     private var recommendedPlaces: [Place] {
-        let places = Array(Place.preview.prefix(2))
+        let places = Array(places.prefix(2))
         switch sortOrder {
         case "가격 낮은순":
             return places.sorted { $0.hourlyPrice < $1.hourlyPrice }

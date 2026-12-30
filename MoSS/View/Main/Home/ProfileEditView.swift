@@ -5,7 +5,8 @@ import UIKit
 struct ProfileEditView: View {
     let onBack: () -> Void
 
-    @State private var nickname = "제초 5급 노리는 햄스터"
+    @StateObject private var viewModel = MyPageViewModel()
+    @State private var nickname = ""
     @State private var password = ""
     @State private var selectedPhoto: PhotosPickerItem?
     @State private var profileImage: UIImage?
@@ -33,10 +34,25 @@ struct ProfileEditView: View {
                 profileImage = image
             }
         }
-        .alert("안내", isPresented: $isShowingSaveNotice) {
+        .alert("저장 완료", isPresented: $isShowingSaveNotice) {
+            Button("확인", action: onBack)
+        } message: {
+            // 프로필 사진 업로드 API가 없어 사진은 이 기기에서만 보인다
+            Text("회원 정보가 저장되었어요.")
+        }
+        .alert("안내", isPresented: Binding(
+            get: { viewModel.alertMessage != nil },
+            set: { if !$0 { viewModel.alertMessage = nil } }
+        )) {
             Button("확인", role: .cancel) { }
         } message: {
-            Text("입력 내용은 미리보기 화면에만 반영됩니다. 실제 계정 정보 저장은 서버 연동 후 제공됩니다.")
+            Text(viewModel.alertMessage ?? "")
+        }
+        .task {
+            await viewModel.loadProfile()
+            if nickname.isEmpty, let name = viewModel.profile?.name {
+                nickname = name
+            }
         }
     }
 
@@ -141,9 +157,13 @@ struct ProfileEditView: View {
 
     private var saveButton: some View {
         Button {
-            isShowingSaveNotice = true
+            Task {
+                guard await viewModel.updateProfile(name: nickname, password: password) else { return }
+                password = ""
+                isShowingSaveNotice = true
+            }
         } label: {
-            Text("저장")
+            Text(viewModel.isSaving ? "저장 중..." : "저장")
                 .font(.system(size: 16, weight: .heavy))
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)

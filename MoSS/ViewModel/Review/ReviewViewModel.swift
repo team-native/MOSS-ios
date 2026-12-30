@@ -1,0 +1,180 @@
+import Foundation
+
+/// 장소 리뷰 조회와 내 리뷰 작성·수정·삭제·복구·신고를 담당한다.
+@MainActor
+final class ReviewViewModel: ObservableObject {
+    @Published private(set) var placeReviews: [PlaceReview] = []
+    @Published private(set) var reviewCount = 0
+    @Published private(set) var averageRating: Double?
+    @Published private(set) var noiseDistribution: NoiseDistributionDTO?
+    @Published private(set) var myReviews: [PlaceReview] = []
+    @Published private(set) var isLoading = false
+    @Published var alertMessage: String?
+
+    private let reviewService: ReviewServiceProtocol
+    private var loadedPlaceID: String?
+
+    init(reviewService: ReviewServiceProtocol = ReviewService()) {
+        self.reviewService = reviewService
+    }
+
+    // MARK: - 조회
+
+    func loadPlaceReviews(placeId: String) async {
+        if loadedPlaceID != placeId {
+            placeReviews = []
+            reviewCount = 0
+            averageRating = nil
+            noiseDistribution = nil
+        }
+        loadedPlaceID = placeId
+        isLoading = true
+        defer { isLoading = false }
+
+        do {
+            let response = try await reviewService.fetchPlaceReviews(placeId: placeId, page: 0, size: 100)
+            let myReviewIDs = Set(myReviews.map(\.id))
+            placeReviews = response.reviews.map { dto in
+                let review = PlaceReview(dto: dto, placeID: placeId)
+                // 장소 리뷰 API에는 작성자 정보가 없어 내 리뷰 목록과 ID로 맞춰 본인 리뷰를 표시한다
+                return myReviewIDs.contains(review.id) ? review.markedAsMine() : review
+            }
+            reviewCount = response.reviewCount
+            averageRating = response.averageRating
+            noiseDistribution = response.noiseDistribution
+        } catch {
+            alertMessage = "리뷰를 불러오지 못했습니다.\n잠시 후 다시 시도해주세요."
+        }
+    }
+
+    func loadMyReviews() async {
+        do {
+            myReviews = try await reviewService.fetchMyReviews()
+                .filter { $0.deletedAt == nil }
+                .map { PlaceReview(dto: $0) }
+        } catch {
+            alertMessage = "내가 쓴 리뷰를 불러오지 못했습니다.\n잠시 후 다시 시도해주세요."
+        }
+    }
+
+    /// 체감 소음 분포를 퍼센트(0~100)로 바꾼다.
+    func noisePercentages() -> (quiet: Int, normal: Int, talk: Int)? {
+        guard let noiseDistribution else { return nil }
+        let total = noiseDistribution.quiet + noiseDistribution.normal + noiseDistribution.talk
+        guard total > 0 else { return (0, 0, 0) }
+        // 서버가 비율(0~1)로 줄 수도, 개수로 줄 수도 있어 합계 기준으로 환산한다
+        func percent(_ value: Double) -> Int { Int((value / total * 100).rounded()) }
+        return (percent(noiseDistribution.quiet), percent(noiseDistribution.normal), percent(noiseDistribution.talk))
+    }
+
+    // MARK: - 작성·수정·삭제
+
+    func write(review: PlaceReview, placeId: String) async -> Bool {
+        do {
+            _ = try await reviewService.writeReview(placeId: placeId, review.makeRequest())
+            await loadMyReviews()
+            await loadPlaceReviews(placeId: placeId)
+            return true
+        } catch let error as APIError {
+            alertMessage = reviewErrorMessage(error, action: "작성")
+        } catch {
+            alertMessage = APIError.unknown.userMessage
+        }
+        return false
+    }
+
+    func update(review: PlaceReview) async -> PlaceReview? {
+        do {
+            let updated = try await reviewService.updateReview(reviewId: review.id, review.makeRequest())
+            await loadMyReviews()
+            if let placeId = loadedPlaceID { await loadPlaceReviews(placeId: placeId) }
+            return PlaceReview(dto: updated)
+        } catch let error as APIError {
+            alertMessage = reviewErrorMessage(error, action: "수정")
+        } catch {
+            alertMessage = APIError.unknown.userMessage
+        }
+        return nil
+    }
+
+    /// 삭제한 시각을 반환한다. (7일 이내 복구 가능)
+    func delete(reviewId: String) async -> Date? {
+        do {
+            let deleted = try await reviewService.deleteReview(reviewId: reviewId)
+            removeLocally(reviewId: reviewId)
+            return DateText.date(from: deleted.deletedAt) ?? Date()
+        } catch let error as APIError {
+            alertMessage = reviewErrorMessage(error, action: "삭제")
+        } catch {
+            alertMessage = APIError.unknown.userMessage
+        }
+        return nil
+    }
+
+    func restore(reviewId: String) async -> Bool {
+        do {
+            _ = try await reviewService.restoreReview(reviewId: reviewId)
+            await loadMyReviews()
+            if let placeId = loadedPlaceID { await loadPlaceReviews(placeId: placeId) }
+            return true
+        } catch let error as APIError {
+            alertMessage = reviewErrorMessage(error, action: "복구")
+        } catch {
+            alertMessage = APIError.unknown.userMessage
+        }
+        return false
+    }
+
+    func report(reviewId: String, reasonText: String, detail: String) async -> Bool {
+        do {
+            _ = try await reviewService.reportReview(
+                reviewId: reviewId,
+                ReviewReportRequest(reason: ReviewReportReason(displayText: reasonText), detail: detail)
+            )
+            return true
+        } catch let error as APIError {
+            alertMessage = reviewErrorMessage(error, action: "신고")
+        } catch {
+            alertMessage = APIError.unknown.userMessage
+        }
+        return false
+    }
+
+    private func removeLocally(reviewId: String) {
+        placeReviews.removeAll { $0.id == reviewId }
+        myReviews.removeAll { $0.id == reviewId }
+    }
+
+    private func reviewErrorMessage(_ error: APIError, action: String) -> String {
+        switch error.statusCode {
+        case 400, 409:
+            // 서버가 수정 가능 시간·입력 조건 등 구체적인 사유를 알려준다
+            return error.userMessage
+        case 401:
+            return "로그인 후 이용할 수 있어요."
+        default:
+            return "리뷰를 \(action)하지 못했습니다.\n잠시 후 다시 시도해주세요."
+        }
+    }
+}
+
+private extension PlaceReview {
+    func markedAsMine() -> PlaceReview {
+        PlaceReview(
+            id: id,
+            author: "나",
+            date: date,
+            rating: rating,
+            noise: noise,
+            body: body,
+            avatar: avatar,
+            ownerReply: ownerReply,
+            photoAssets: photoAssets,
+            helpfulCount: helpfulCount,
+            isMine: true,
+            placeID: placeID,
+            placeName: placeName,
+            photoURLs: photoURLs
+        )
+    }
+}

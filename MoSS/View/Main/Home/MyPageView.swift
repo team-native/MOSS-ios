@@ -9,12 +9,18 @@ struct MyPageView: View {
     let onShowProfileEdit: () -> Void
     let onShowMerchantPreview: () -> Void
 
+    @StateObject private var viewModel = MyPageViewModel()
     @State private var alertMessage: String?
     @State private var isShowingAccountDeletionConfirmation = false
     @State private var isShowingLogoutConfirmation = false
 
-    private var reviewCount: String { session.isGuest ? "0" : "14" }
-    private var reportCount: String { session.isGuest ? "0" : "5" }
+    private var reviewCount: String { session.isGuest ? "0" : "\(viewModel.profile?.reviewCount ?? 0)" }
+    private var reportCount: String { session.isGuest ? "0" : "\(viewModel.profile?.reportCount ?? 0)" }
+    private var profileName: String { viewModel.profile?.name ?? "MoSS 사용자" }
+    private var profileBadge: String {
+        guard let profile = viewModel.profile else { return "회원" }
+        return profile.grade?.title ?? "사장님"
+    }
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -59,6 +65,15 @@ struct MyPageView: View {
         } message: {
             Text(alertMessage ?? "")
         }
+        .task {
+            guard !session.isGuest else { return }
+            await viewModel.loadProfile()
+        }
+        .onChange(of: viewModel.alertMessage) { _, message in
+            guard let message else { return }
+            alertMessage = message
+            viewModel.alertMessage = nil
+        }
     }
 
     private var profileCard: some View {
@@ -72,19 +87,19 @@ struct MyPageView: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 8) {
-                    Text(session.isGuest ? "비회원" : "제초 5급 노리는 햄스터")
+                    Text(session.isGuest ? "비회원" : profileName)
                         .font(.system(size: 18, weight: .heavy))
                         .foregroundStyle(Color.mossTextPrimary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
-                    Text(session.isGuest ? "게스트" : "대학생")
+                    Text(session.isGuest ? "게스트" : profileBadge)
                         .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(Color.mossPrimaryGreen)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 2)
                         .background(Color.mossSageSoft, in: RoundedRectangle(cornerRadius: 6))
                 }
-                Text(session.isGuest ? "로그인 후 활동을 확인할 수 있어요" : "s26043@gsm.hs.kr")
+                Text(session.isGuest ? "로그인 후 활동을 확인할 수 있어요" : (viewModel.profile?.email ?? ""))
                     .font(.system(size: 13))
                     .foregroundStyle(Color.mossBrandSage)
                     .lineLimit(1)
@@ -160,7 +175,8 @@ struct MyPageView: View {
                     }
                     Button {
                         isShowingLogoutConfirmation = false
-                        session.logoutLocally()
+                        // 서버의 리프레시 토큰도 만료시킨다
+                        Task { await session.logout() }
                     } label: {
                         Text("로그아웃")
                             .font(.system(size: 14, weight: .bold))
@@ -215,7 +231,10 @@ struct MyPageView: View {
                     }
                     Button {
                         isShowingAccountDeletionConfirmation = false
-                        onAccountDeletionComplete()
+                        Task {
+                            guard await viewModel.deleteAccount() else { return }
+                            onAccountDeletionComplete()
+                        }
                     } label: {
                         Text("탈퇴하기")
                             .font(.system(size: 14, weight: .bold))
