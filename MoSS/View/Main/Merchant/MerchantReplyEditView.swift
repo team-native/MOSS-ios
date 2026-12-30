@@ -78,7 +78,7 @@ struct MerchantReplyEditView: View {
             Button("답글 삭제", role: .destructive, action: onDelete)
             Button("취소", role: .cancel) { }
         } message: {
-            Text("삭제 후에는 답글을 복구할 수 없습니다. (미리보기에서는 로컬 상태만 변경됩니다.)")
+            Text("삭제 후에는 답글을 복구할 수 없습니다.")
         }
         .alert("수정 내용을 저장했어요", isPresented: $isShowingSavedNotice) {
             Button("확인", action: onBack)

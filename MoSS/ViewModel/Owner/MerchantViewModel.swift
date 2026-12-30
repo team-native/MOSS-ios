@@ -10,6 +10,8 @@ final class MerchantViewModel: ObservableObject {
     @Published var place: BusinessPlaceDTO?
     @Published var dashboard: BusinessDashboardDTO?
     @Published var products: [MerchantMenuItem]?
+    /// 사업자 홈 알림 버튼에 보여줄 읽지 않은 알림 요약
+    @Published var notificationSummary: String?
     @Published var alertMessage: String?
 
     /// 업주 매장 ID. 매장 목록 API가 없어 리뷰 응답의 placeId로 알아낸다.
@@ -34,6 +36,17 @@ final class MerchantViewModel: ObservableObject {
         await loadReviews()
         await loadEvents()
         await loadStore()
+        await loadNotifications()
+    }
+
+    func loadNotifications() async {
+        guard let response = try? await NotificationService().fetchNotifications(unreadOnly: true, page: 0, size: 3) else { return }
+        guard response.unreadCount > 0 else {
+            notificationSummary = "새로운 매장 알림이 없어요."
+            return
+        }
+        let titles = response.notifications.map { "• \($0.title)" }.joined(separator: "\n")
+        notificationSummary = "읽지 않은 알림이 \(response.unreadCount)개 있어요.\n\(titles)"
     }
 
     func loadVerification() async {

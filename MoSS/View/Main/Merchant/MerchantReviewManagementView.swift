@@ -57,13 +57,25 @@ struct MerchantReviewManagementView: View {
     @State private var selectedFilter = "미답변"
     @State private var sortOrder = "최신순"
     @State private var isShowingSearch = false
+    @State private var searchInput = ""
+    @State private var searchQuery = ""
+
+    /// 리뷰 검색 API가 없어 불러온 리뷰 안에서 내용·답글로 찾는다
+    private var searchedReviews: [MerchantReviewRecord] {
+        let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return allReviews }
+        return allReviews.filter {
+            $0.body.localizedCaseInsensitiveContains(query)
+                || (effectiveReply(for: $0)?.localizedCaseInsensitiveContains(query) ?? false)
+        }
+    }
 
     private var filteredReviews: [MerchantReviewRecord] {
         let reviews: [MerchantReviewRecord]
         switch selectedFilter {
-        case "미답변": reviews = allReviews.filter { effectiveReply(for: $0) == nil }
-        case "답변완료": reviews = allReviews.filter { effectiveReply(for: $0) != nil }
-        default: reviews = allReviews
+        case "미답변": reviews = searchedReviews.filter { effectiveReply(for: $0) == nil }
+        case "답변완료": reviews = searchedReviews.filter { effectiveReply(for: $0) != nil }
+        default: reviews = searchedReviews
         }
         switch sortOrder {
         case "오래된순": return reviews.sorted { $0.date < $1.date }
@@ -97,9 +109,17 @@ struct MerchantReviewManagementView: View {
         }
         .background(Color.mossBackground.ignoresSafeArea())
         .alert("리뷰 검색", isPresented: $isShowingSearch) {
-            Button("확인", role: .cancel) { }
+            TextField("리뷰 내용으로 검색", text: $searchInput)
+            Button("검색") { searchQuery = searchInput }
+            if !searchQuery.isEmpty {
+                Button("검색 초기화", role: .destructive) {
+                    searchInput = ""
+                    searchQuery = ""
+                }
+            }
+            Button("취소", role: .cancel) { searchInput = searchQuery }
         } message: {
-            Text("리뷰 검색은 서버 연동 후 제공됩니다.")
+            Text("리뷰 내용과 답글에서 찾아요.")
         }
     }
 
@@ -125,7 +145,7 @@ struct MerchantReviewManagementView: View {
 
     private var summary: some View {
         HStack {
-            Text("전체 \(serverReviews?.count ?? 127)개")
+            Text(searchQuery.isEmpty ? "전체 \(serverReviews?.count ?? 127)개" : "'\(searchQuery)' 검색 결과 \(searchedReviews.count)개")
                 .font(.system(size: 14, weight: .heavy))
                 .foregroundStyle(Color.mossTextPrimary)
             Spacer()

@@ -155,7 +155,7 @@ struct MerchantVerificationPendingView: View {
                 icon: "MerchantVerificationClock",
                 iconBackground: Color.mossBackground,
                 title: "승인 및 권한 부여",
-                description: "실제 승인 결과는 서버 연동 후 확인할 수 있어요."
+                description: verification == nil ? "실제 승인 결과는 서버 연동 후 확인할 수 있어요." : "승인 결과는 알림으로 안내해 드려요."
             )
         }
         .animation(.spring(response: 0.34, dampingFraction: 0.82), value: animatesHourglass)
