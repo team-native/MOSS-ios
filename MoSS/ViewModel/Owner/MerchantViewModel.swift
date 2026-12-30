@@ -12,6 +12,7 @@ final class MerchantViewModel: ObservableObject {
     @Published var products: [MerchantMenuItem]?
     /// 사업자 홈 알림 버튼에 보여줄 읽지 않은 알림 요약
     @Published var notificationSummary: String?
+    @Published private(set) var unreadNotificationCount = 0
     @Published var alertMessage: String?
     @Published private(set) var hasMoreReviews = false
     @Published private(set) var isLoadingMoreReviews = false
@@ -47,12 +48,21 @@ final class MerchantViewModel: ObservableObject {
 
     func loadNotifications() async {
         guard let response = try? await NotificationService().fetchNotifications(unreadOnly: true, page: 0, size: 3) else { return }
+        unreadNotificationCount = response.unreadCount
         guard response.unreadCount > 0 else {
             notificationSummary = "새로운 매장 알림이 없어요."
             return
         }
         let titles = response.notifications.map { "• \($0.title)" }.joined(separator: "\n")
         notificationSummary = "읽지 않은 알림이 \(response.unreadCount)개 있어요.\n\(titles)"
+    }
+
+    /// 알림 요약을 확인하면 모두 읽음 처리한다. 실패하면 표시를 그대로 두고 다음에 다시 시도한다.
+    func markNotificationsAsRead() async {
+        guard unreadNotificationCount > 0 else { return }
+        guard (try? await NotificationService().markAllAsRead()) != nil else { return }
+        unreadNotificationCount = 0
+        notificationSummary = "새로운 매장 알림이 없어요."
     }
 
     func loadVerification() async {
