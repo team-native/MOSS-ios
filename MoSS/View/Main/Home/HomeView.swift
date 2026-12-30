@@ -169,6 +169,7 @@ struct HomeView: View {
                     isLoadingMoreReviews: reviewViewModel.isLoadingMorePlaceReviews,
                     onLoadMoreReviews: { Task { await reviewViewModel.loadMorePlaceReviews() } }
                 )
+                .refreshable { await loadPlace(placeId: selectedPlace.id) }
             } else if isShowingLocationPermission {
                 LocationPermissionView(
                     searchText: $searchText,
@@ -235,6 +236,7 @@ struct HomeView: View {
                     onSelectReport: { selectedReport = $0 }
                 )
                 .task { await reportViewModel.loadReports() }
+                .refreshable { await reportViewModel.loadReports() }
             } else if isShowingMyReviewList {
                 MyReviewListView(
                     submittedReviews: $submittedReviews,
@@ -251,6 +253,7 @@ struct HomeView: View {
                     serverReviews: reviewViewModel.myReviews
                 )
                 .task { await reviewViewModel.loadMyReviews() }
+                .refreshable { await reviewViewModel.loadMyReviews() }
             } else if let selectedPlace {
                 PlaceDetailView(
                     place: homeViewModel.detailPlace(fallback: selectedPlace),
@@ -268,6 +271,7 @@ struct HomeView: View {
                     recentReviews: reviewViewModel.placeReviews,
                     reviewCount: reviewViewModel.reviewCount
                 )
+                .refreshable { await loadPlace(placeId: selectedPlace.id) }
             } else if selectedTab == "홈" {
                 if session.isGuest {
                     GuestPreviewView(
@@ -279,6 +283,7 @@ struct HomeView: View {
                     )
                 } else {
                     homeContent
+                        .refreshable { await loadHome() }
                 }
             } else if selectedTab == "검색" {
                 SearchView(
@@ -300,6 +305,7 @@ struct HomeView: View {
                     places: homeViewModel.places(for: savedPlaceIDs)
                 )
                 .task { await refreshFavorites() }
+                .refreshable { await refreshFavorites() }
             } else if selectedTab == "마이" {
                 MyPageView(
                     onShowFavorites: { selectedTab = "찜" },
