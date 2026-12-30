@@ -108,7 +108,7 @@ struct MerchantEventEditView: View {
             Button("취소", role: .cancel) { }
             Button("삭제", role: .destructive, action: onDelete)
         } message: {
-            Text("이 이벤트는 로컬 미리보기 목록에서만 삭제됩니다. 실제 서비스 데이터에는 영향이 없어요.")
+            Text("삭제한 이벤트는 고객 앱에서 바로 사라지며 복구할 수 없어요.")
         }
         .animation(.spring(response: 0.32, dampingFraction: 0.84), value: hasAttemptedSave)
         .animation(.spring(response: 0.3, dampingFraction: 0.82), value: isVisibleInStore)
@@ -263,7 +263,7 @@ struct MerchantEventEditView: View {
             Image(systemName: "info.circle")
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(Color(hex: 0x7A4E1B))
-            Text("종료된 이벤트는 다시 진행 상태로 변경할 수 없어요. 수정 내용은 이 미리보기에서만 유지돼요.")
+            Text("종료된 이벤트는 다시 진행 상태로 변경할 수 없어요. 수정한 이벤트는 운영 정책 검토 후 다시 노출돼요.")
                 .font(.system(size: 11))
                 .foregroundStyle(Color(hex: 0x7A4E1B))
                 .fixedSize(horizontal: false, vertical: true)

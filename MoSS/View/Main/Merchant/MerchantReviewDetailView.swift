@@ -80,7 +80,7 @@ struct MerchantReviewDetailView: View {
         .alert("답글 등록", isPresented: $isShowingReplyNotice) {
             Button("확인", action: onBack)
         } message: {
-            Text("답글이 샘플 상태에 반영되었습니다. 실제 등록은 서버 연동 후 제공됩니다.")
+            Text("답글이 등록되었어요.")
         }
     }
 

@@ -274,7 +274,8 @@ struct MerchantWorkspaceView: View {
                             }
                         },
                         dashboard: viewModel.dashboard,
-                        operatingHours: viewModel.place?.operatingHours
+                        operatingHours: viewModel.place?.operatingHours,
+                        notificationSummary: viewModel.notificationSummary
                     )
                 case .reviews:
                     MerchantReviewManagementView(replyDrafts: replyDrafts, serverReviews: viewModel.reviews, onSelectReview: { review in
@@ -430,6 +431,7 @@ private struct MerchantHomeView: View {
     /// 서버 대시보드. nil이면 화면 확인용 샘플 값을 보여준다.
     var dashboard: BusinessDashboardDTO? = nil
     var operatingHours: String? = nil
+    var notificationSummary: String? = nil
     @State private var isShowingNotice = false
 
     private var reviewChangeCaption: String {
@@ -460,7 +462,7 @@ private struct MerchantHomeView: View {
         .alert("알림", isPresented: $isShowingNotice) {
             Button("확인", role: .cancel) { }
         } message: {
-            Text("새로운 매장 알림은 서버 연동 후 표시됩니다.")
+            Text(notificationSummary ?? "새로운 매장 알림이 없어요.")
         }
     }
 

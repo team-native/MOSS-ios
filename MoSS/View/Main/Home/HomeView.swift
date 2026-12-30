@@ -173,6 +173,10 @@ struct HomeView: View {
                     onSearchRegion: {
                         isShowingLocationPermission = false
                         selectedTab = "검색"
+                    },
+                    onAuthorized: {
+                        isShowingLocationPermission = false
+                        Task { await loadHome() }
                     }
                 )
             } else if isShowingInfoErrorReport, let selectedPlace {

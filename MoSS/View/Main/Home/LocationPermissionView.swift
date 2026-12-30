@@ -1,3 +1,4 @@
+import CoreLocation
 import SwiftUI
 import UIKit
 
@@ -5,6 +6,29 @@ struct LocationPermissionView: View {
     @Binding var searchText: String
     let onBack: () -> Void
     let onSearchRegion: () -> Void
+    /// 권한이 허용되면 호출한다. (주변 장소를 다시 불러오기 위해)
+    var onAuthorized: (() -> Void)? = nil
+
+    @ObservedObject private var locationManager = LocationManager.shared
+
+    private var status: CLAuthorizationStatus { locationManager.authorizationStatus }
+    private var isUndetermined: Bool { status == .notDetermined }
+
+    private var stateTitle: String {
+        if locationManager.isAuthorized { return "위치 권한이 켜져 있어요" }
+        return isUndetermined ? "위치 권한을 허용해 주세요" : "위치 권한이 꺼져 있어요"
+    }
+
+    private var stateDescription: String {
+        if locationManager.isAuthorized { return "현재 위치 주변의 공부 스팟을 바로 볼 수 있어요." }
+        if isUndetermined { return "현재 위치 주변의 공부 스팟을 보려면 위치 접근을 허용해 주세요." }
+        return "현재 위치 주변의 공부 스팟을 보려면 기기 설정에서 위치 접근을 허용해 주세요."
+    }
+
+    private var badgeTitle: String {
+        if locationManager.isAuthorized { return "허용됨" }
+        return isUndetermined ? "미설정" : "거부됨"
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -21,6 +45,20 @@ struct LocationPermissionView: View {
             }
         }
         .background(Color.mossBackground.ignoresSafeArea())
+        .onChange(of: locationManager.isAuthorized) { _, isAuthorized in
+            if isAuthorized { onAuthorized?() }
+        }
+    }
+
+    private func handlePermissionAction() {
+        if locationManager.isAuthorized {
+            onAuthorized?()
+        } else if isUndetermined {
+            locationManager.requestPermission()
+        } else if let settingsURL = URL(string: UIApplication.openSettingsURLString) {
+            // 한 번 거부하면 앱에서 다시 물어볼 수 없어 설정 앱으로 보낸다
+            UIApplication.shared.open(settingsURL)
+        }
     }
 
     private var header: some View {
@@ -45,18 +83,18 @@ struct LocationPermissionView: View {
 
     private var permissionEmptyState: some View {
         VStack(spacing: 14) {
-            Image(systemName: "location.slash")
+            Image(systemName: locationManager.isAuthorized ? "location.fill" : "location.slash")
                 .font(.system(size: 27, weight: .medium))
                 .foregroundStyle(Color.mossPrimaryGreen)
                 .frame(width: 64, height: 64)
                 .background(Color.mossSageTint, in: RoundedRectangle(cornerRadius: 32))
 
-            Text("위치 권한이 꺼져 있어요")
+            Text(stateTitle)
                 .font(.system(size: 18, weight: .black))
                 .foregroundStyle(Color.mossTextPrimary)
                 .multilineTextAlignment(.center)
 
-            Text("현재 위치 주변의 공부 스팟을 보려면 기기 설정에서 위치 접근을 허용해 주세요.")
+            Text(stateDescription)
                 .font(.system(size: 13))
                 .foregroundStyle(Color.mossBrandSage)
                 .multilineTextAlignment(.center)
@@ -75,24 +113,20 @@ struct LocationPermissionView: View {
                     .font(.system(size: 13, weight: .heavy))
                     .foregroundStyle(Color.mossTextPrimary)
                 Spacer()
-                Text("거부됨")
+                Text(badgeTitle)
                     .font(.system(size: 11, weight: .heavy))
-                    .foregroundStyle(Color.mossError)
+                    .foregroundStyle(locationManager.isAuthorized ? Color.mossPrimaryGreen : Color.mossError)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 5)
-                    .background(Color(hex: 0xFBECE9), in: RoundedRectangle(cornerRadius: 6))
+                    .background(locationManager.isAuthorized ? Color.mossSageSoft : Color(hex: 0xFBECE9), in: RoundedRectangle(cornerRadius: 6))
             }
 
             Text("설정 › MoSS › 위치 › 앱을 사용하는 동안")
                 .font(.system(size: 11))
                 .foregroundStyle(Color.mossTextMuted)
 
-            Button {
-                if let settingsURL = URL(string: UIApplication.openSettingsURLString) {
-                    UIApplication.shared.open(settingsURL)
-                }
-            } label: {
-                Label("기기 설정으로 이동", systemImage: "gearshape.fill")
+            Button(action: handlePermissionAction) {
+                Label(permissionButtonTitle, systemImage: locationManager.isAuthorized ? "location.fill" : "gearshape.fill")
                     .font(.system(size: 14, weight: .heavy))
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
@@ -102,6 +136,11 @@ struct LocationPermissionView: View {
         }
         .padding(16)
         .background(Color.mossSurface, in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    private var permissionButtonTitle: String {
+        if locationManager.isAuthorized { return "내 주변 장소 보기" }
+        return isUndetermined ? "위치 권한 허용하기" : "기기 설정으로 이동"
     }
 
     private var regionalSearch: some View {
