@@ -8,6 +8,7 @@ struct MyPageView: View {
     let onAccountDeletionComplete: () -> Void
     let onShowProfileEdit: () -> Void
     let onShowMerchantPreview: () -> Void
+    var onShowPasswordChange: () -> Void = {}
 
     @StateObject private var viewModel = MyPageViewModel()
     @State private var alertMessage: String?
@@ -268,6 +269,17 @@ struct MyPageView: View {
                     }
                 } label: {
                     Text(session.isGuest ? "로그인하기" : "로그아웃")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(Color.mossBrandSage)
+                }
+                Button {
+                    if session.isGuest {
+                        alertMessage = "로그인 후 비밀번호를 변경할 수 있어요."
+                    } else {
+                        onShowPasswordChange()
+                    }
+                } label: {
+                    Text("비밀번호 변경")
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(Color.mossBrandSage)
                 }
