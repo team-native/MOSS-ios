@@ -2,6 +2,8 @@ import SwiftUI
 
 @main
 struct MoSSApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+
     init() {
         FontRegistrar.registerFonts()
     }
