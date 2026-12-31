@@ -245,6 +245,15 @@ struct MerchantWorkspaceView: View {
                     onDeleteItem: productDeleter
                 )
                 .transition(.move(edge: .trailing).combined(with: .opacity))
+            } else if let selectedStoreDestination, selectedStoreDestination == .photos {
+                MerchantPhotoManagementView(
+                    placeId: viewModel.placeId,
+                    storeName: viewModel.place?.name,
+                    onBack: {
+                        withAnimation(.snappy(duration: 0.25)) { self.selectedStoreDestination = nil }
+                    }
+                )
+                .transition(.move(edge: .trailing).combined(with: .opacity))
             } else if let selectedStoreDestination {
                 MerchantStoreDestinationPreviewView(destination: selectedStoreDestination) {
                     withAnimation(.snappy(duration: 0.25)) { self.selectedStoreDestination = nil }
