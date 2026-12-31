@@ -5,6 +5,7 @@ enum BusinessAPI: Endpoint {
     case submitVerification(BusinessVerificationRequest)
     case myVerification
 
+    case myPlaces
     case dashboard(placeId: String)
     case place(placeId: String)
     case updatePlace(placeId: String, BusinessPlaceUpdateRequest)
@@ -34,6 +35,7 @@ enum BusinessAPI: Endpoint {
         switch self {
         case .submitVerification: return "/business/verification"
         case .myVerification: return "/business/verification/me"
+        case .myPlaces: return "/business/places/me"
         case .dashboard(let placeId): return "/business/places/\(placeId)/dashboard"
         case .place(let placeId), .updatePlace(let placeId, _): return "/business/places/\(placeId)"
         case .updateVisibility(let placeId, _): return "/business/places/\(placeId)/visibility"
@@ -54,7 +56,7 @@ enum BusinessAPI: Endpoint {
 
     var method: HTTPMethod {
         switch self {
-        case .myVerification, .dashboard, .place, .photos, .products, .events, .reviews:
+        case .myVerification, .myPlaces, .dashboard, .place, .photos, .products, .events, .reviews:
             return .get
         case .submitVerification, .addPhoto, .createProduct, .createEvent, .createReply:
             return .post
@@ -110,7 +112,7 @@ enum BusinessAPI: Endpoint {
 
     var queryItems: [URLQueryItem]? {
         guard case .reviews(let placeId, let filter, let page, let size) = self else { return nil }
-        // 매장 ID를 모르면 생략해 서버가 업주 매장을 고르도록 한다. (응답의 placeId로 매장 ID를 알아낸다)
+        // 매장 ID를 모르면 생략해 서버가 업주 매장을 고르도록 한다.
         let placeItem = placeId.map { [URLQueryItem(name: "placeId", value: $0)] } ?? []
         return placeItem + [
             URLQueryItem(name: "filter", value: filter.rawValue),

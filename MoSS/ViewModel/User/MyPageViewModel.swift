@@ -13,9 +13,10 @@ final class MyPageViewModel: ObservableObject {
         self.profileService = profileService
     }
 
-    /// 학년이 없으면 업주 계정이다. (프로필 응답에 역할 값이 없어 학년으로 구분)
+    /// 프로필의 회원 유형(role)으로 구분하고, 값이 없으면 학년이 없는 계정을 업주로 본다.
     var isBusiness: Bool {
         guard let profile else { return false }
+        if let role = profile.role { return role == .business }
         return profile.grade == nil
     }
 

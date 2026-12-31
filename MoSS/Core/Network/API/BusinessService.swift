@@ -4,6 +4,7 @@ protocol BusinessServiceProtocol {
     func submitVerification(_ request: BusinessVerificationRequest) async throws -> BusinessVerificationDTO
     func fetchMyVerification() async throws -> BusinessVerificationDTO
 
+    func fetchMyPlaceIds() async throws -> [String]
     func fetchDashboard(placeId: String) async throws -> BusinessDashboardDTO
     func fetchPlace(placeId: String) async throws -> BusinessPlaceDTO
     func updatePlace(placeId: String, _ request: BusinessPlaceUpdateRequest) async throws -> BusinessPlaceDTO
@@ -48,6 +49,11 @@ final class BusinessService: BusinessServiceProtocol {
     }
 
     // MARK: - 매장
+
+    func fetchMyPlaceIds() async throws -> [String] {
+        let response: MyBusinessPlacesResponse = try await network.requestData(BusinessAPI.myPlaces)
+        return response.placeIds
+    }
 
     func fetchDashboard(placeId: String) async throws -> BusinessDashboardDTO {
         try await network.requestData(BusinessAPI.dashboard(placeId: placeId))

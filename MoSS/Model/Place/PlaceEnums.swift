@@ -31,7 +31,7 @@ enum NoiseLevel: String, Codable, CaseIterable {
     }
 }
 
-/// 장소 유형. 명세에 예시(STUDY_CAFE)만 있어서 모르는 값은 그대로 보여준다.
+/// 장소 유형. 서버 값은 STUDY_CAFE·CAFE·LIBRARY·OTHER이고, 모르는 값은 그대로 보여준다.
 enum PlaceTypeText {
     static func title(for serverValue: String?) -> String {
         switch serverValue?.uppercased() {
@@ -40,6 +40,7 @@ enum PlaceTypeText {
         case "LIBRARY": return "도서관"
         case "STUDY_ROOM": return "스터디룸"
         case "READING_ROOM": return "독서실"
+        case "OTHER": return "기타"
         case let value?: return value
         case nil: return ""
         }

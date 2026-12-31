@@ -387,7 +387,8 @@ struct MerchantStoreInfoEditView: View {
 
 private struct MerchantStoreCategoryEditor: View {
     @Environment(\.dismiss) private var dismiss
-    private let categories = ["스터디카페", "카페", "도서관", "독서실", "코워킹스페이스", "기타"]
+    // 서버 placeType(STUDY_CAFE·CAFE·LIBRARY·OTHER)에 맞춘 선택지
+    private let categories = ["스터디카페", "카페", "도서관", "기타"]
     @State private var selectedCategory: String
     let onSave: (String) -> Void
 

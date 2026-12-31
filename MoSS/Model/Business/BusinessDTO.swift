@@ -157,3 +157,36 @@ struct ProductRequest: Encodable {
 struct VisibilityRequest: Encodable {
     let publiclyVisible: Bool
 }
+
+/// GET /business/places/me 응답 data (업주가 소유한 매장 목록)
+/// 목록 항목의 형태가 명세에 없어 배열과 { places: [...] } 모두 받고, ID는 placeId·id 중 있는 값을 쓴다.
+struct MyBusinessPlacesResponse: Decodable {
+    let placeIds: [String]
+
+    private enum CodingKeys: String, CodingKey { case places }
+
+    init(from decoder: Decoder) throws {
+        if let items = try? [Item](from: decoder) {
+            placeIds = items.map(\.placeId)
+        } else {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            placeIds = try container.decode([Item].self, forKey: .places).map(\.placeId)
+        }
+    }
+
+    private struct Item: Decodable {
+        let placeId: String
+
+        private enum CodingKeys: String, CodingKey { case placeId, id }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            let key: CodingKeys = container.contains(.placeId) ? .placeId : .id
+            if let text = try? container.decode(String.self, forKey: key) {
+                placeId = text
+            } else {
+                placeId = String(try container.decode(Int.self, forKey: key))
+            }
+        }
+    }
+}

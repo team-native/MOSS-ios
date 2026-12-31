@@ -71,7 +71,7 @@ struct MerchantBusinessVerificationView: View {
                     }
                     privacyNotice
                     if isShowingFileError {
-                        Label("파일을 읽지 못했습니다. PDF 또는 이미지 파일을 다시 선택해 주세요.", systemImage: "exclamationmark.circle.fill")
+                        Label("파일을 읽지 못했습니다. 10MB 이하의 PDF·JPG·PNG 파일을 선택해 주세요.", systemImage: "exclamationmark.circle.fill")
                             .font(.system(size: 11))
                             .foregroundStyle(Color.mossError)
                             .transition(.move(edge: .top).combined(with: .opacity))
@@ -113,7 +113,8 @@ struct MerchantBusinessVerificationView: View {
         .onAppear(perform: clearSampleValuesIfNeeded)
         .fileImporter(
             isPresented: $isImportingDocument,
-            allowedContentTypes: [.pdf, .image],
+            // 서버는 PDF·JPG·PNG만 받는다
+            allowedContentTypes: [.pdf, .jpeg, .png],
             allowsMultipleSelection: false,
             onCompletion: importDocument
         )
@@ -243,7 +244,7 @@ struct MerchantBusinessVerificationView: View {
                             .frame(width: 40, height: 40)
                             .background(Color.mossSageSoft, in: RoundedRectangle(cornerRadius: 8))
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(documentName ?? "PDF 또는 이미지 첨부")
+                            Text(documentName ?? "PDF·JPG·PNG 첨부 (10MB 이하)")
                                 .font(.system(size: 12, weight: .heavy))
                                 .foregroundStyle(Color.mossTextPrimary)
                                 .lineLimit(1)
@@ -390,6 +391,11 @@ struct MerchantBusinessVerificationView: View {
             defer { if hasAccess { url.stopAccessingSecurityScopedResource() } }
             do {
                 let values = try url.resourceValues(forKeys: [.fileSizeKey])
+                // 서버 제한(10MB)을 넘으면 올려도 실패하므로 미리 막는다
+                guard (values.fileSize ?? 0) <= 10 * 1024 * 1024 else {
+                    isShowingFileError = true
+                    return
+                }
                 let size = ByteCountFormatter.string(fromByteCount: Int64(values.fileSize ?? 0), countStyle: .file)
                 // 보안 범위 접근이 끝나면 파일을 읽을 수 없어 선택할 때 바로 읽어 둔다
                 let data = try Data(contentsOf: url)
