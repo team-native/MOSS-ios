@@ -19,6 +19,9 @@ final class SessionManager: ObservableObject {
         self.tokenStorage = tokenStorage
         // 자동 로그인: 저장된 토큰이 있으면 로그인 상태로 시작
         self.state = tokenStorage.hasToken ? .loggedIn(nil) : .loggedOut
+        if tokenStorage.hasToken {
+            Task { await PushNotificationManager.shared.didLogin() }
+        }
 
         NotificationCenter.default.addObserver(
             forName: .sessionExpired,
@@ -26,6 +29,7 @@ final class SessionManager: ObservableObject {
             queue: .main
         ) { [weak self] _ in
             Task { @MainActor in
+                PushNotificationManager.shared.didEndSession()
                 self?.state = .loggedOut
             }
         }
@@ -37,6 +41,7 @@ final class SessionManager: ObservableObject {
 
     func didLogin(_ user: User) {
         state = .loggedIn(user)
+        Task { await PushNotificationManager.shared.didLogin() }
     }
 
     func continueAsGuest() {
@@ -46,11 +51,13 @@ final class SessionManager: ObservableObject {
     /// 서버 요청 없이 현재 기기의 세션과 자동 로그인 토큰만 지운다.
     func logoutLocally() {
         tokenStorage.clear()
+        PushNotificationManager.shared.didEndSession()
         state = .loggedOut
     }
 
     func logout() async {
         if case .loggedIn = state {
+            await PushNotificationManager.shared.willLogout()
             await authService.logout()
         }
         state = .loggedOut
