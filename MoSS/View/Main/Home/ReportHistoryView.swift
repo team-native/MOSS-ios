@@ -65,6 +65,8 @@ struct ReportHistoryView: View {
     @Binding var reports: [ReportRecord]
     let onBack: () -> Void
     let onSelectReport: (ReportRecord) -> Void
+    /// 넘겨주면 헤더 오른쪽에 새 스터디 스팟 제보 버튼을 보여준다
+    var onReportNewSpot: (() -> Void)? = nil
 
     @State private var selectedCategory: ReportCategory?
 
@@ -116,7 +118,17 @@ struct ReportHistoryView: View {
                 .font(.system(size: 16, weight: .heavy))
                 .foregroundStyle(Color.mossTextPrimary)
             Spacer()
-            Color.clear.frame(width: 40, height: 40)
+            if let onReportNewSpot {
+                Button(action: onReportNewSpot) {
+                    Image(systemName: "plus")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(Color.mossTextPrimary)
+                        .frame(width: 40, height: 40)
+                }
+                .accessibilityLabel("새 스터디 스팟 제보")
+            } else {
+                Color.clear.frame(width: 40, height: 40)
+            }
         }
         .padding(.horizontal, 20)
         .frame(height: 60)

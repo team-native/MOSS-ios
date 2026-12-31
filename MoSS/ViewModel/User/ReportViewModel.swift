@@ -71,4 +71,36 @@ final class ReportViewModel: ObservableObject {
         }
         return nil
     }
+
+    /// 새 스터디 스팟을 제보한다. 이미 지도에 있는 장소면 안내하고 false를 돌려준다.
+    func submitStudySpot(_ draft: StudySpotReportDraft) async -> Bool {
+        isSubmitting = true
+        defer { isSubmitting = false }
+
+        do {
+            let response = try await reportService.reportStudySpot(
+                StudySpotReportRequest(
+                    placeName: draft.placeName,
+                    address: draft.address,
+                    placeType: draft.placeType,
+                    recommendationReason: draft.reason,
+                    // 제보 사진 업로드 API가 없어 사진 주소는 아직 보내지 않는다
+                    photoUrls: []
+                )
+            )
+            if response.alreadyRegistered {
+                alertMessage = "이미 지도에 등록된 장소예요.\n정보가 틀렸다면 장소 상세에서 ‘정보 오류 제보’를 이용해 주세요."
+                return false
+            }
+            if let report = response.report {
+                reports.insert(ReportRecord(dto: report), at: 0)
+            }
+            return true
+        } catch let error as APIError {
+            alertMessage = error.statusCode == 400 ? error.userMessage : "제보를 접수하지 못했습니다.\n잠시 후 다시 시도해주세요."
+        } catch {
+            alertMessage = APIError.unknown.userMessage
+        }
+        return false
+    }
 }
