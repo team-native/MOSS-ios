@@ -65,6 +65,32 @@ final class MyPageViewModel: ObservableObject {
         return false
     }
 
+    // MARK: - 학교 설정
+
+    func setSchool(_ school: SchoolSearchResult) async {
+        isSaving = true
+        defer { isSaving = false }
+        do {
+            profile = try await profileService.setSchool(
+                SchoolRequest(schoolName: school.name, latitude: school.latitude, longitude: school.longitude)
+            )
+        } catch let error as APIError {
+            alertMessage = error.statusCode == 400 ? error.userMessage : "학교를 등록하지 못했습니다.\n잠시 후 다시 시도해주세요."
+        } catch {
+            alertMessage = APIError.unknown.userMessage
+        }
+    }
+
+    func clearSchool() async {
+        isSaving = true
+        defer { isSaving = false }
+        do {
+            profile = try await profileService.clearSchool()
+        } catch {
+            alertMessage = "학교 등록을 해제하지 못했습니다.\n잠시 후 다시 시도해주세요."
+        }
+    }
+
     func deleteAccount() async -> Bool {
         do {
             try await profileService.deleteAccount()
