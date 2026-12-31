@@ -86,6 +86,12 @@ struct HomeView: View {
                             isShowingReviewList = true
                             selectedReview = nil
                         }
+                    },
+                    onSubmitWithPhotos: { review, photos in
+                        guard await reviewViewModel.write(review: review, placeId: selectedPlace.id, photos: photos) else { return }
+                        isShowingReviewWrite = false
+                        isShowingReviewList = true
+                        selectedReview = nil
                     }
                 )
             } else if isShowingReviewReport, let selectedReview {

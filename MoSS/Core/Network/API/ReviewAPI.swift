@@ -8,6 +8,7 @@ enum ReviewAPI: Endpoint {
     case delete(reviewId: String)
     case restore(reviewId: String)
     case report(reviewId: String, ReviewReportRequest)
+    case uploadPhoto(fileName: String, data: Data)
 
     var path: String {
         switch self {
@@ -16,13 +17,14 @@ enum ReviewAPI: Endpoint {
         case .update(let reviewId, _), .delete(let reviewId): return "/review/\(reviewId)"
         case .restore(let reviewId): return "/review/\(reviewId)/restore"
         case .report(let reviewId, _): return "/review/\(reviewId)/reports"
+        case .uploadPhoto: return "/review/photos"
         }
     }
 
     var method: HTTPMethod {
         switch self {
         case .placeReviews, .myReviews: return .get
-        case .write, .restore, .report: return .post
+        case .write, .restore, .report, .uploadPhoto: return .post
         case .update: return .put
         case .delete: return .delete
         }
@@ -34,6 +36,15 @@ enum ReviewAPI: Endpoint {
         case .report(_, let request): return request
         default: return nil
         }
+    }
+
+    var multipartForm: MultipartFormData? {
+        guard case .uploadPhoto(let fileName, let data) = self else { return nil }
+        var form = MultipartFormData()
+        form.files = [
+            .init(name: "photo", fileName: fileName, mimeType: MultipartFormData.mimeType(for: fileName), data: data)
+        ]
+        return form
     }
 
     var queryItems: [URLQueryItem]? {

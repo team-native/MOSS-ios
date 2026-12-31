@@ -1,11 +1,15 @@
 import PhotosUI
 import SwiftUI
+import UIKit
 
 struct ReviewWriteView: View {
     let place: Place
     let onClose: () -> Void
     let onSubmit: (PlaceReview) -> Void
+    /// 서버 모드에서 넘겨주면 고른 사진을 JPEG로 읽어 함께 넘긴다. nil이면 기존처럼 onSubmit만 부른다.
+    var onSubmitWithPhotos: ((PlaceReview, [Data]) async -> Void)? = nil
 
+    @State private var isSubmitting = false
     @State private var rating = 4
     @State private var selectedNoise = "매우 조용해요"
     @State private var reviewText = "매장이 전반적으로 조용해서 백색소음도 만족스럽습니다!"
@@ -28,7 +32,7 @@ struct ReviewWriteView: View {
     }
 
     private var canSubmit: Bool {
-        rating > 0 && reviewText.trimmingCharacters(in: .whitespacesAndNewlines).count >= 20
+        rating > 0 && reviewText.trimmingCharacters(in: .whitespacesAndNewlines).count >= 20 && !isSubmitting
     }
 
     var body: some View {
@@ -58,14 +62,20 @@ struct ReviewWriteView: View {
                             helpfulCount: 0,
                             isMine: true
                         )
-                        onSubmit(review)
+                        submit(review)
                     } label: {
-                        Text("리뷰 등록하기")
-                            .font(.system(size: 16, weight: .bold))
-                            .foregroundStyle(.white)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 52)
-                            .background(Color.mossDarkAction, in: RoundedRectangle(cornerRadius: 14))
+                        HStack(spacing: 8) {
+                            if isSubmitting {
+                                ProgressView()
+                                    .tint(.white)
+                            }
+                            Text(isSubmitting ? "등록하는 중..." : "리뷰 등록하기")
+                        }
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 52)
+                        .background(Color.mossDarkAction, in: RoundedRectangle(cornerRadius: 14))
                     }
                     .disabled(!canSubmit)
                     .opacity(canSubmit ? 1 : 0.55)
@@ -173,6 +183,29 @@ struct ReviewWriteView: View {
                 }
             }
         }
+    }
+
+    private func submit(_ review: PlaceReview) {
+        guard let onSubmitWithPhotos else {
+            onSubmit(review)
+            return
+        }
+        isSubmitting = true
+        Task {
+            let photos = await loadSelectedPhotos()
+            await onSubmitWithPhotos(review, photos)
+            isSubmitting = false
+        }
+    }
+
+    /// 고른 사진을 JPEG로 바꿔 읽는다. HEIC 등 형식이 섞여도 서버에는 JPEG로 보내고 용량도 줄인다.
+    private func loadSelectedPhotos() async -> [Data] {
+        var photos: [Data] = []
+        for item in selectedPhotos {
+            guard let data = try? await item.loadTransferable(type: Data.self) else { continue }
+            photos.append(UIImage(data: data)?.jpegData(compressionQuality: 0.8) ?? data)
+        }
+        return photos
     }
 
     private var photoPicker: some View {

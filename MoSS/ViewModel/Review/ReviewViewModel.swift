@@ -100,9 +100,21 @@ final class ReviewViewModel: ObservableObject {
 
     // MARK: - 작성·수정·삭제
 
-    func write(review: PlaceReview, placeId: String) async -> Bool {
+    /// 사진이 있으면 먼저 올려 받은 URL을 함께 보낸다. (하나라도 실패하면 리뷰를 등록하지 않는다)
+    func write(review: PlaceReview, placeId: String, photos: [Data] = []) async -> Bool {
         do {
-            _ = try await reviewService.writeReview(placeId: placeId, review.makeRequest())
+            var photoURLs: [String] = []
+            for (index, data) in photos.enumerated() {
+                photoURLs.append(try await reviewService.uploadPhoto(fileName: "review-photo-\(index + 1).jpg", data: data))
+            }
+            let base = review.makeRequest()
+            let request = ReviewRequest(
+                rating: base.rating,
+                noiseLevel: base.noiseLevel,
+                content: base.content,
+                photoUrls: base.photoUrls + photoURLs
+            )
+            _ = try await reviewService.writeReview(placeId: placeId, request)
             await loadMyReviews()
             await loadPlaceReviews(placeId: placeId)
             return true

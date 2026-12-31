@@ -8,6 +8,7 @@ protocol ReviewServiceProtocol {
     func deleteReview(reviewId: String) async throws -> MyReviewDTO
     func restoreReview(reviewId: String) async throws -> MyReviewDTO
     func reportReview(reviewId: String, _ request: ReviewReportRequest) async throws -> ReviewReportResponse
+    func uploadPhoto(fileName: String, data: Data) async throws -> String
 }
 
 final class ReviewService: ReviewServiceProtocol {
@@ -39,6 +40,12 @@ final class ReviewService: ReviewServiceProtocol {
 
     func restoreReview(reviewId: String) async throws -> MyReviewDTO {
         try await network.requestData(ReviewAPI.restore(reviewId: reviewId))
+    }
+
+    /// 사진을 올리고 리뷰 작성 요청의 photoUrls에 넣을 URL을 받는다
+    func uploadPhoto(fileName: String, data: Data) async throws -> String {
+        let response: ReviewPhotoUploadResponse = try await network.requestData(ReviewAPI.uploadPhoto(fileName: fileName, data: data))
+        return response.url
     }
 
     func reportReview(reviewId: String, _ request: ReviewReportRequest) async throws -> ReviewReportResponse {

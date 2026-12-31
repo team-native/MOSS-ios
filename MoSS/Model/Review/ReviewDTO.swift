@@ -121,3 +121,21 @@ enum BusinessReviewFilter: String {
 struct ReviewReplyRequest: Encodable {
     let content: String
 }
+
+/// POST /review/photos 응답 data
+/// 응답 형태가 명세에 없어 URL 문자열과 { photoUrl | url } 객체를 모두 받는다.
+struct ReviewPhotoUploadResponse: Decodable {
+    let url: String
+
+    private enum CodingKeys: String, CodingKey { case photoUrl, url }
+
+    init(from decoder: Decoder) throws {
+        if let text = try? decoder.singleValueContainer().decode(String.self) {
+            url = text
+            return
+        }
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        url = try container.decodeIfPresent(String.self, forKey: .photoUrl)
+            ?? container.decode(String.self, forKey: .url)
+    }
+}
