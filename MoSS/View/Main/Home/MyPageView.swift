@@ -9,6 +9,7 @@ struct MyPageView: View {
     let onShowProfileEdit: () -> Void
     let onShowMerchantPreview: () -> Void
     var onShowPasswordChange: () -> Void = {}
+    var onShowSchoolSetting: () -> Void = {}
 
     @StateObject private var viewModel = MyPageViewModel()
     @State private var alertMessage: String?
@@ -289,6 +290,17 @@ struct MyPageView: View {
                 }
                 Button(action: onShowProfileEdit) {
                     Text("회원정보 수정")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(Color.mossBrandSage)
+                }
+                Button {
+                    if session.isGuest {
+                        alertMessage = "로그인 후 학교를 설정할 수 있어요."
+                    } else {
+                        onShowSchoolSetting()
+                    }
+                } label: {
+                    Text("학교 설정")
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(Color.mossBrandSage)
                 }

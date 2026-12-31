@@ -38,6 +38,7 @@ struct HomeView: View {
     @State private var isShowingAccountDeletionComplete = false
     @State private var isShowingProfileEdit = false
     @State private var isShowingPasswordChange = false
+    @State private var isShowingSchoolSetting = false
     @State private var isShowingMerchantPreview = false
 
     private var places: [Place] { homeViewModel.places }
@@ -72,6 +73,12 @@ struct HomeView: View {
                 )
             } else if isShowingPasswordChange {
                 PasswordChangeView(onBack: { isShowingPasswordChange = false })
+            } else if isShowingSchoolSetting {
+                SchoolSettingView(onBack: {
+                    isShowingSchoolSetting = false
+                    // 거리 기준이 바뀌었을 수 있어 장소 거리를 다시 불러온다
+                    Task { await loadHome() }
+                })
             } else if isShowingProfileEdit {
                 ProfileEditView(onBack: { isShowingProfileEdit = false })
             } else if isShowingMerchantPreview {
@@ -330,7 +337,8 @@ struct HomeView: View {
                     onAccountDeletionComplete: { isShowingAccountDeletionComplete = true },
                     onShowProfileEdit: { isShowingProfileEdit = true },
                     onShowMerchantPreview: { isShowingMerchantPreview = true },
-                    onShowPasswordChange: { isShowingPasswordChange = true }
+                    onShowPasswordChange: { isShowingPasswordChange = true },
+                    onShowSchoolSetting: { isShowingSchoolSetting = true }
                 )
             } else {
                 ComingSoonView(title: selectedTab)
