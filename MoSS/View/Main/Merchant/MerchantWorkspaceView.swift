@@ -41,10 +41,19 @@ struct MerchantWorkspaceView: View {
     @State private var merchantEventWeeklyCount = 1
     @State private var merchantEventFilter: MerchantEventFilter = .ongoing
     @State private var selectedMerchantEvent: MerchantEventRecord?
+    @State private var isShowingNotifications = false
 
     var body: some View {
         Group {
-            if isShowingEventCreate {
+            if isShowingNotifications {
+                MerchantNotificationListView(
+                    onBack: {
+                        withAnimation(.snappy(duration: 0.25)) { isShowingNotifications = false }
+                    },
+                    onSelect: openNotificationTarget,
+                    onReadStateChanged: { Task { await viewModel.loadNotifications() } }
+                )
+            } else if isShowingEventCreate {
                 MerchantEventCreateView(
                     onBack: {
                         withAnimation(.snappy(duration: 0.25)) { isShowingEventCreate = false }
@@ -279,7 +288,10 @@ struct MerchantWorkspaceView: View {
                         operatingHours: viewModel.place?.operatingHours,
                         notificationSummary: viewModel.notificationSummary,
                         unreadNotificationCount: viewModel.unreadNotificationCount,
-                        onReadNotifications: { Task { await viewModel.markNotificationsAsRead() } }
+                        onReadNotifications: { Task { await viewModel.markNotificationsAsRead() } },
+                        onShowNotifications: {
+                            withAnimation(.snappy(duration: 0.25)) { isShowingNotifications = true }
+                        }
                     )
                     .refreshable { await viewModel.load() }
                 case .reviews:
@@ -347,7 +359,10 @@ struct MerchantWorkspaceView: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            merchantTabBar
+            // 알림 목록은 Figma에 하단 탭이 없다
+            if !isShowingNotifications {
+                merchantTabBar
+            }
         }
         .background(Color.mossBackground.ignoresSafeArea())
         .task { await viewModel.load() }
@@ -403,6 +418,19 @@ struct MerchantWorkspaceView: View {
         return { await viewModel.setPublic($0) }
     }
 
+    /// 알림 종류에 맞는 화면으로 이동한다
+    private func openNotificationTarget(_ kind: MerchantNotificationKind) {
+        withAnimation(.snappy(duration: 0.25)) {
+            isShowingNotifications = false
+            switch kind {
+            case .review: selectedTab = .reviews
+            case .event: isShowingEventManagement = true
+            case .report, .verification: selectedTab = .store
+            case .other: selectedTab = .home
+            }
+        }
+    }
+
     private var merchantTabBar: some View {
         HStack(spacing: 0) {
             ForEach(MerchantTab.allCases) { tab in
@@ -453,6 +481,8 @@ private struct MerchantHomeView: View {
     var unreadNotificationCount = 0
     /// 알림 요약을 닫으면 호출한다. (모두 읽음 처리)
     var onReadNotifications: (() -> Void)? = nil
+    /// 넘겨주면 종을 눌렀을 때 요약 대신 알림 목록을 연다
+    var onShowNotifications: (() -> Void)? = nil
     @State private var isShowingNotice = false
 
     private var reviewChangeCaption: String {
@@ -495,7 +525,13 @@ private struct MerchantHomeView: View {
                 .font(.system(size: 16, weight: .heavy))
                 .foregroundStyle(Color.mossTextPrimary)
             Spacer()
-            Button { isShowingNotice = true } label: {
+            Button {
+                if let onShowNotifications {
+                    onShowNotifications()
+                } else {
+                    isShowingNotice = true
+                }
+            } label: {
                 Image(systemName: "bell")
                     .font(.system(size: 18, weight: .medium))
                     .foregroundStyle(Color.mossBrandSage)
