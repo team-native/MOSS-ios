@@ -332,7 +332,7 @@ struct HomeView: View {
         }
         .background(Color.mossBackground.ignoresSafeArea())
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !isShowingMerchantPreview && !isShowingReviewDeleteConfirmation && !isShowingInfoErrorReport && !isShowingReviewWrite && (!isShowingReviewList || selectedReview != nil || !hasVisibleReviews) {
+            if !isShowingMerchantPreview && !isShowingReviewDeleteConfirmation && !isShowingInfoErrorReport && !isShowingStudySpotReport && !isShowingReviewWrite && (!isShowingReviewList || selectedReview != nil || !hasVisibleReviews) {
                 bottomNavigation
             }
         }
