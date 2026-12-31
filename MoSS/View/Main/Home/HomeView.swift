@@ -33,6 +33,7 @@ struct HomeView: View {
     @State private var isShowingMyReviewList = false
     @State private var isReturningToMyReviewList = false
     @State private var isShowingReportHistory = false
+    @State private var isShowingStudySpotReport = false
     @State private var selectedReport: ReportRecord?
     @State private var isShowingAccountDeletionComplete = false
     @State private var isShowingProfileEdit = false
@@ -238,11 +239,17 @@ struct HomeView: View {
                         isShowingReportHistory = true
                     }
                 )
+            } else if isShowingStudySpotReport {
+                StudySpotReportView(
+                    onBack: { isShowingStudySpotReport = false },
+                    onSubmit: { await reportViewModel.submitStudySpot($0) }
+                )
             } else if isShowingReportHistory {
                 ReportHistoryView(
                     reports: $reportViewModel.reports,
                     onBack: { isShowingReportHistory = false },
-                    onSelectReport: { selectedReport = $0 }
+                    onSelectReport: { selectedReport = $0 },
+                    onReportNewSpot: { isShowingStudySpotReport = true }
                 )
                 .task { await reportViewModel.loadReports() }
                 .refreshable { await reportViewModel.loadReports() }
@@ -331,7 +338,7 @@ struct HomeView: View {
         }
         .background(Color.mossBackground.ignoresSafeArea())
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !isShowingMerchantPreview && !isShowingReviewDeleteConfirmation && !isShowingInfoErrorReport && !isShowingReviewWrite && (!isShowingReviewList || selectedReview != nil || !hasVisibleReviews) {
+            if !isShowingMerchantPreview && !isShowingReviewDeleteConfirmation && !isShowingInfoErrorReport && !isShowingStudySpotReport && !isShowingReviewWrite && (!isShowingReviewList || selectedReview != nil || !hasVisibleReviews) {
                 bottomNavigation
             }
         }
