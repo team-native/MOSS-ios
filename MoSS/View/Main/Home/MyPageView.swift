@@ -130,12 +130,15 @@ struct MyPageView: View {
                 .font(.system(size: 14, weight: .heavy))
                 .foregroundStyle(Color.mossTextPrimary)
 
-            VStack(spacing: 1) {
-                activityRow("bubble.left", title: "내가 쓴 리뷰 목록", action: onShowMyReviews)
+            // 행 사이 틈에 배경을 비춰 구분선처럼 보이게 하면 행마다 끊긴 카드처럼 보여 카드 하나에 구분선을 직접 넣는다
+            VStack(spacing: 0) {
+                activityRow("message", title: "내가 쓴 리뷰 목록", action: onShowMyReviews)
+                activityDivider
                 activityRow("heart", title: "내 찜 목록 확인", action: onShowFavorites)
+                activityDivider
                 activityRow("mappin.and.ellipse", title: "내 스터디 스팟 제보 및 오류 제보 내역", action: onShowReportHistory)
             }
-            .background(Color.mossLine, in: RoundedRectangle(cornerRadius: 14))
+            .background(Color.mossSurface, in: RoundedRectangle(cornerRadius: 14))
             .clipShape(RoundedRectangle(cornerRadius: 14))
         }
     }
@@ -334,9 +337,14 @@ struct MyPageView: View {
                     .foregroundStyle(Color.mossTextMuted)
             }
             .padding(16)
-            .background(Color.mossSurface)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+
+    private var activityDivider: some View {
+        Rectangle()
+            .fill(Color.mossLine)
+            .frame(height: 1)
     }
 }
