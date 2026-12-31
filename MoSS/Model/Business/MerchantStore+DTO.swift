@@ -135,9 +135,8 @@ enum MerchantStoreMapping {
         case "스터디카페": return "STUDY_CAFE"
         case "카페": return "CAFE"
         case "도서관": return "LIBRARY"
-        case "독서실": return "READING_ROOM"
-        case "코워킹스페이스": return "COWORKING_SPACE"
-        default: return "ETC"
+        // 서버 placeType은 STUDY_CAFE·CAFE·LIBRARY·OTHER뿐이라 나머지는 모두 OTHER로 보낸다
+        default: return "OTHER"
         }
     }
 
@@ -221,17 +220,22 @@ enum MerchantStoreMapping {
     }
 
     /// 선호 연령대는 명세에 값 목록이 없어 학년 값(MIDDLE·HIGH·UNIV)을 사용한다.
+    // 서버 preferredAgeGroups 값. 회원 학년(Grade)과 값이 달라 따로 둔다.
+    private static let middleSchool = "MIDDLE_SCHOOL"
+    private static let highSchool = "HIGH_SCHOOL"
+    private static let university = "UNIVERSITY"
+
     static func ageGroupValues(for titles: Set<String>) -> [String] {
         var values: [String] = []
-        if titles.contains("중·고등학생") { values += [Grade.middle.rawValue, Grade.high.rawValue] }
-        if titles.contains("대학생") { values.append(Grade.univ.rawValue) }
+        if titles.contains("중·고등학생") { values += [middleSchool, highSchool] }
+        if titles.contains("대학생") { values.append(university) }
         return values
     }
 
     static func ageGroupTitles(for values: [String]) -> Set<String> {
         var titles: Set<String> = []
-        if values.contains(Grade.middle.rawValue) || values.contains(Grade.high.rawValue) { titles.insert("중·고등학생") }
-        if values.contains(Grade.univ.rawValue) { titles.insert("대학생") }
+        if values.contains(middleSchool) || values.contains(highSchool) { titles.insert("중·고등학생") }
+        if values.contains(university) { titles.insert("대학생") }
         return titles.isEmpty ? ["중·고등학생", "대학생"] : titles
     }
 

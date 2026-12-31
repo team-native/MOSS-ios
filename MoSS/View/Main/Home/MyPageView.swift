@@ -20,7 +20,8 @@ struct MyPageView: View {
     private var profileName: String { viewModel.profile?.name ?? "MoSS 사용자" }
     private var profileBadge: String {
         guard let profile = viewModel.profile else { return "회원" }
-        return profile.grade?.title ?? "사장님"
+        if viewModel.isBusiness { return "사장님" }
+        return profile.grade?.title ?? "회원"
     }
 
     var body: some View {

@@ -40,6 +40,7 @@ final class MerchantViewModel: ObservableObject {
 
     func load() async {
         await loadVerification()
+        await loadMyPlace()
         await loadReviews()
         await loadEvents()
         await loadStore()
@@ -65,6 +66,13 @@ final class MerchantViewModel: ObservableObject {
         notificationSummary = "새로운 매장 알림이 없어요."
     }
 
+    /// 업주 매장 ID를 먼저 알아 둔다. 리뷰가 없는 매장도 매장 정보를 불러올 수 있게 한다.
+    func loadMyPlace() async {
+        guard placeId == nil else { return }
+        // 인증 승인 전이거나 업주가 아니면 실패하므로, 그때는 리뷰 응답의 placeId로 대신한다
+        placeId = try? await businessService.fetchMyPlaceIds().first
+    }
+
     func loadVerification() async {
         // 신청 내역이 없으면 404가 오므로 알림 없이 넘어간다
         verification = try? await businessService.fetchMyVerification()
@@ -78,7 +86,7 @@ final class MerchantViewModel: ObservableObject {
             switch error.statusCode {
             case 400: alertMessage = error.userMessage
             case 403: alertMessage = "사업자 계정만 인증을 신청할 수 있어요."
-            case 409: alertMessage = "이미 진행 중인 인증 신청이 있어요."
+            case 409: alertMessage = "이미 신청한 인증이 있어요.\n보완 요청을 받은 경우에만 다시 신청할 수 있어요."
             default: alertMessage = "인증 신청을 보내지 못했습니다.\n잠시 후 다시 시도해주세요."
             }
         } catch {

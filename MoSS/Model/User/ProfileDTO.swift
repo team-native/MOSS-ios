@@ -6,6 +6,7 @@ struct ProfileResponse: Decodable, Equatable {
     let email: String
     let number: String
     let grade: Grade?
+    let role: UserRole?
     let reviewCount: Int?
     let reportCount: Int?
     let schoolName: String?
