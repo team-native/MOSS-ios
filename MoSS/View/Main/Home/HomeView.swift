@@ -36,6 +36,7 @@ struct HomeView: View {
     @State private var selectedReport: ReportRecord?
     @State private var isShowingAccountDeletionComplete = false
     @State private var isShowingProfileEdit = false
+    @State private var isShowingPasswordChange = false
     @State private var isShowingMerchantPreview = false
 
     private var places: [Place] { homeViewModel.places }
@@ -68,6 +69,8 @@ struct HomeView: View {
                     // 탈퇴 요청이 접수되면 이 기기의 로그인도 해제한다
                     onBack: { session.logoutLocally() }
                 )
+            } else if isShowingPasswordChange {
+                PasswordChangeView(onBack: { isShowingPasswordChange = false })
             } else if isShowingProfileEdit {
                 ProfileEditView(onBack: { isShowingProfileEdit = false })
             } else if isShowingMerchantPreview {
@@ -313,7 +316,8 @@ struct HomeView: View {
                     onShowReportHistory: { isShowingReportHistory = true },
                     onAccountDeletionComplete: { isShowingAccountDeletionComplete = true },
                     onShowProfileEdit: { isShowingProfileEdit = true },
-                    onShowMerchantPreview: { isShowingMerchantPreview = true }
+                    onShowMerchantPreview: { isShowingMerchantPreview = true },
+                    onShowPasswordChange: { isShowingPasswordChange = true }
                 )
             } else {
                 ComingSoonView(title: selectedTab)

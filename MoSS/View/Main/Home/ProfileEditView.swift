@@ -7,7 +7,6 @@ struct ProfileEditView: View {
 
     @StateObject private var viewModel = MyPageViewModel()
     @State private var nickname = ""
-    @State private var password = ""
     @State private var selectedPhoto: PhotosPickerItem?
     @State private var profileImage: UIImage?
     @State private var isShowingSaveNotice = false
@@ -18,12 +17,14 @@ struct ProfileEditView: View {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 20) {
                     profileSection
+                    photoSection
                     formSection
+                    saveButton
+                        .padding(.top, 4)
                 }
                 .padding(.horizontal, 24)
                 .padding(.bottom, 24)
             }
-            saveButton
         }
         .background(Color.mossBackground.ignoresSafeArea())
         .onChange(of: selectedPhoto) { _, newPhoto in
@@ -91,27 +92,56 @@ struct ProfileEditView: View {
                         .resizable()
                         .scaledToFill()
                 } else {
-                    Image("MockProfile")
-                        .resizable()
-                        .scaledToFill()
+                    defaultAvatar
                 }
             }
-            .frame(width: 88, height: 88)
+            .frame(width: 108, height: 108)
             .clipShape(Circle())
             .shadow(color: .black.opacity(0.1), radius: 5, y: 5)
-            PhotosPicker(selection: $selectedPhoto, matching: .images) {
-                Label("프로필 사진 바꾸기", systemImage: "square.and.pencil")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(Color.mossPrimaryGreen)
-                    .frame(width: 214, height: 38)
-                    .background(Color.mossSurface, in: RoundedRectangle(cornerRadius: 16))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 16)
-                            .stroke(Color.mossSageTint, lineWidth: 1)
-                    }
-            }
+            .accessibilityLabel("프로필 이미지")
         }
         .frame(maxWidth: .infinity)
+    }
+
+    /// 프로필 사진이 없을 때 보여주는 기본 이미지
+    private var defaultAvatar: some View {
+        ZStack {
+            Color.mossBrandSage
+            VStack(spacing: 6) {
+                Circle()
+                    .fill(Color.mossSageTint)
+                    .frame(width: 36, height: 36)
+                Capsule()
+                    .fill(Color.mossSageTint)
+                    .frame(width: 78, height: 44)
+            }
+            .offset(y: 16)
+        }
+    }
+
+    private var photoSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("프로필 사진 바꾸기")
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(Color.mossBrandSage)
+            PhotosPicker(selection: $selectedPhoto, matching: .images) {
+                HStack(spacing: 0) {
+                    Image(systemName: "square.and.pencil")
+                        .font(.system(size: 15, weight: .semibold))
+                    Text("프로필 사진 바꾸기")
+                        .frame(maxWidth: .infinity)
+                }
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(Color.mossPrimaryGreen)
+                .padding(.horizontal, 18)
+                .frame(width: 264, height: 44)
+                .background(Color.mossSurface, in: RoundedRectangle(cornerRadius: 22))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 22)
+                        .stroke(Color.mossSageTint, lineWidth: 1)
+                }
+            }
+        }
     }
 
     private var formSection: some View {
@@ -124,15 +154,12 @@ struct ProfileEditView: View {
                     .textInputAutocapitalization(.never)
             }
             labeledField("이메일") {
-                TextField("이메일", text: .constant("s26043@gsm.hs.kr"))
+                TextField("이메일", text: .constant(viewModel.profile?.email ?? ""))
                     .disabled(true)
             }
             labeledField("전화번호") {
-                TextField("전화번호", text: .constant("010-1234-5678"))
+                TextField("전화번호", text: .constant(viewModel.profile?.number ?? ""))
                     .disabled(true)
-            }
-            labeledField("비밀번호 변경") {
-                SecureField("비밀번호를 입력해주세요", text: $password)
             }
         }
     }
@@ -158,8 +185,7 @@ struct ProfileEditView: View {
     private var saveButton: some View {
         Button {
             Task {
-                guard await viewModel.updateProfile(name: nickname, password: password) else { return }
-                password = ""
+                guard await viewModel.updateProfile(name: nickname, password: "") else { return }
                 isShowingSaveNotice = true
             }
         } label: {
@@ -170,8 +196,6 @@ struct ProfileEditView: View {
                 .frame(height: 56)
                 .background(Color.mossDarkAction, in: RoundedRectangle(cornerRadius: 18))
         }
-        .padding(.horizontal, 24)
-        .padding(.top, 12)
-        .padding(.bottom, 24)
+        .disabled(viewModel.isSaving)
     }
 }
