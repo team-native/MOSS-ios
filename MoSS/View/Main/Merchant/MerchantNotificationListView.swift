@@ -4,18 +4,35 @@ import SwiftUI
 enum MerchantNotificationKind {
     case report, review, event, verification, other
 
+    /// 서버 알림 type 값으로 구분한다. 목록에 없는 새 값은 이름에 든 단어로 짐작한다.
     init(type: String) {
         let value = type.uppercased()
-        if value.contains("REPORT") || value.contains("INFO_ERROR") {
-            self = .report
-        } else if value.contains("REVIEW") || value.contains("REPLY") {
+        switch value {
+        case "REVIEW_REPORT_RESULT", "REVIEW_MODERATION_NOTICE":
             self = .review
-        } else if value.contains("EVENT") {
+        case "PLACE_EVENT_APPROVED", "PLACE_EVENT_REJECTED":
             self = .event
-        } else if value.contains("VERIFICATION") || value.contains("BUSINESS") {
+        case "BUSINESS_VERIFICATION_APPROVED", "BUSINESS_VERIFICATION_NEEDS_SUPPLEMENT", "BUSINESS_VERIFICATION_REJECTED":
             self = .verification
+        case "STUDY_SPOT_REPORT_RESULT":
+            self = .report
+        default:
+            self = Self.guess(from: value)
+        }
+    }
+
+    /// REVIEW_REPORT처럼 두 단어가 함께 들어갈 수 있어 리뷰를 제보보다 먼저 본다
+    private static func guess(from value: String) -> MerchantNotificationKind {
+        if value.contains("REVIEW") || value.contains("REPLY") {
+            return .review
+        } else if value.contains("REPORT") || value.contains("INFO_ERROR") {
+            return .report
+        } else if value.contains("EVENT") {
+            return .event
+        } else if value.contains("VERIFICATION") || value.contains("BUSINESS") {
+            return .verification
         } else {
-            self = .other
+            return .other
         }
     }
 

@@ -16,6 +16,8 @@ final class MerchantViewModel: ObservableObject {
     @Published var alertMessage: String?
     @Published private(set) var hasMoreReviews = false
     @Published private(set) var isLoadingMoreReviews = false
+    /// 리뷰 탭 필터(전체·미답변·답변완료). 서버에서 걸러 받는다.
+    @Published private(set) var reviewFilter: BusinessReviewFilter = .all
 
     /// 지금까지 불러온 리뷰의 마지막 페이지
     private var reviewPage = 0
@@ -104,7 +106,7 @@ final class MerchantViewModel: ObservableObject {
         var hasNext = false
         do {
             for page in 0...reviewPage {
-                let response = try await businessService.fetchReviews(placeId: placeId, filter: .all, page: page, size: Self.reviewPageSize)
+                let response = try await businessService.fetchReviews(placeId: placeId, filter: reviewFilter, page: page, size: Self.reviewPageSize)
                 placeId = response.placeId
                 loaded += response.reviews.map(MerchantReviewRecord.init(dto:))
                 lastPage = page
@@ -119,6 +121,15 @@ final class MerchantViewModel: ObservableObject {
         }
     }
 
+    /// 필터를 바꾸면 첫 페이지부터 다시 불러온다
+    func changeReviewFilter(_ filter: BusinessReviewFilter) async {
+        guard filter != reviewFilter else { return }
+        reviewFilter = filter
+        reviewPage = 0
+        hasMoreReviews = false
+        await loadReviews()
+    }
+
     /// 리뷰 목록 끝에 닿으면 다음 페이지를 이어 붙인다.
     func loadMoreReviews() async {
         guard hasMoreReviews, !isLoadingMoreReviews, let current = reviews else { return }
@@ -127,7 +138,7 @@ final class MerchantViewModel: ObservableObject {
 
         do {
             let nextPage = reviewPage + 1
-            let response = try await businessService.fetchReviews(placeId: placeId, filter: .all, page: nextPage, size: Self.reviewPageSize)
+            let response = try await businessService.fetchReviews(placeId: placeId, filter: reviewFilter, page: nextPage, size: Self.reviewPageSize)
             reviews = (current + response.reviews.map(MerchantReviewRecord.init(dto:))).uniquedByID()
             reviewPage = nextPage
             hasMoreReviews = response.hasNext

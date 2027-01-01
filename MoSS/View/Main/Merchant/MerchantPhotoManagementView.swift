@@ -107,26 +107,40 @@ struct MerchantPhotoManagementView: View {
                 .font(.system(size: 14, weight: .heavy))
                 .foregroundStyle(Color.mossTextPrimary)
             Spacer()
-            PhotosPicker(selection: $pickerItems, maxSelectionCount: 10, matching: .images) {
-                HStack(spacing: 6) {
-                    if viewModel.isSaving {
-                        ProgressView().controlSize(.small).tint(.white)
-                    } else {
-                        Image(systemName: "plus")
-                            .font(.system(size: 13, weight: .bold))
-                            .frame(width: 16, height: 16)
-                    }
-                    Text("사진 추가")
-                        .font(.system(size: 14, weight: .bold))
+            if viewModel.remainingSlots == 0 {
+                // 가득 차면 고르기 전에 알려준다
+                Button {
+                    viewModel.alertMessage = "추가 사진은 최대 \(MerchantPhotoViewModel.maxAdditionalPhotos)장까지 등록할 수 있어요.\n사진을 삭제한 뒤 다시 추가해주세요."
+                } label: {
+                    addPhotoLabel
                 }
-                .foregroundStyle(.white)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 9)
-                .background(Color.mossDarkAction, in: RoundedRectangle(cornerRadius: 10))
+                .buttonStyle(.plain)
+            } else {
+                PhotosPicker(selection: $pickerItems, maxSelectionCount: viewModel.remainingSlots, matching: .images) {
+                    addPhotoLabel
+                }
+                .buttonStyle(.plain)
+                .disabled(viewModel.isSaving)
             }
-            .buttonStyle(.plain)
-            .disabled(viewModel.isSaving)
         }
+    }
+
+    private var addPhotoLabel: some View {
+        HStack(spacing: 6) {
+            if viewModel.isSaving {
+                ProgressView().controlSize(.small).tint(.white)
+            } else {
+                Image(systemName: "plus")
+                    .font(.system(size: 13, weight: .bold))
+                    .frame(width: 16, height: 16)
+            }
+            Text("사진 추가")
+                .font(.system(size: 14, weight: .bold))
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 9)
+        .background(Color.mossDarkAction, in: RoundedRectangle(cornerRadius: 10))
     }
 
     private var photoGrid: some View {
@@ -249,7 +263,7 @@ struct MerchantPhotoManagementView: View {
             Image("InfoReportInfo")
                 .frame(width: 16, height: 16)
                 .foregroundStyle(Color.mossPrimaryGreen)
-            Text("사진 추가에서 여러 장을 한 번에 선택할 수 있어요. 대표 사진은 기본 정보 수정에서 변경해 주세요.")
+            Text("사진 추가에서 여러 장을 한 번에 선택할 수 있어요. 추가 사진은 최대 10장, 한 장에 10MB까지 올릴 수 있어요. 대표 사진은 기본 정보 수정에서 변경해 주세요.")
                 .font(.system(size: 12))
                 .foregroundStyle(Color.mossPrimaryGreen)
                 .lineSpacing(2)

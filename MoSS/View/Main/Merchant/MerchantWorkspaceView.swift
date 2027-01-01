@@ -311,6 +311,8 @@ struct MerchantWorkspaceView: View {
                         hasMoreReviews: viewModel.hasMoreReviews,
                         isLoadingMoreReviews: viewModel.isLoadingMoreReviews,
                         onLoadMoreReviews: { Task { await viewModel.loadMoreReviews() } },
+                        unansweredCount: viewModel.dashboard?.unansweredReviewCount,
+                        onChangeFilter: { filter in Task { await viewModel.changeReviewFilter(filter) } },
                         onSelectReview: { review in
                         withAnimation(.snappy(duration: 0.25)) {
                             if review.reply == nil {

@@ -13,6 +13,9 @@ final class ReviewViewModel: ObservableObject {
     @Published private(set) var isLoadingMorePlaceReviews = false
     @Published var alertMessage: String?
 
+    private static let maxPhotoCount = 3
+    private static let maxPhotoBytes = 10 * 1024 * 1024
+
     private let reviewService: ReviewServiceProtocol
     private var loadedPlaceID: String?
     private var placeReviewPage = 0
@@ -102,6 +105,15 @@ final class ReviewViewModel: ObservableObject {
 
     /// 사진이 있으면 먼저 올려 받은 URL을 함께 보낸다. (하나라도 실패하면 리뷰를 등록하지 않는다)
     func write(review: PlaceReview, placeId: String, photos: [Data] = []) async -> Bool {
+        // 서버 제한: 리뷰 사진 최대 3장, 한 장 10MB
+        guard photos.count <= Self.maxPhotoCount else {
+            alertMessage = "사진은 최대 \(Self.maxPhotoCount)장까지 올릴 수 있어요."
+            return false
+        }
+        guard photos.allSatisfy({ $0.count <= Self.maxPhotoBytes }) else {
+            alertMessage = "10MB가 넘는 사진이 있어요.\n다른 사진을 골라주세요."
+            return false
+        }
         do {
             var photoURLs: [String] = []
             for (index, data) in photos.enumerated() {
