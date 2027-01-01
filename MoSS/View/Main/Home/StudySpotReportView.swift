@@ -20,6 +20,8 @@ struct StudySpotReportView: View {
     @State private var address = ""
     @State private var reason = ""
     @State private var selectedPhotos: [PhotosPickerItem] = []
+    /// 제보 사진을 올리는 API가 아직 없어 사진 선택을 숨긴다. API가 생기면 true로 바꾸고 업로드를 연결한다.
+    private static let isPhotoUploadAvailable = false
     @State private var hasAttemptedSubmit = false
     @State private var isSubmitting = false
     @State private var isShowingSuccess = false
@@ -54,7 +56,9 @@ struct StudySpotReportView: View {
                         typeField
                         addressField
                         reasonField
-                        photoField
+                        if Self.isPhotoUploadAvailable {
+                            photoField
+                        }
                     }
                     notice
                     submitButton
