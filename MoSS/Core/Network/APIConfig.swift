@@ -14,11 +14,13 @@ enum APIConfig {
             #endif
         }
 
-        // TODO: 백엔드에서 서버 주소를 받으면 각각 교체
+        // 지금은 서버가 하나(dev 브랜치)라 둘 다 같은 주소를 쓴다.
+        // TODO: HTTPS가 적용되면 https로 바꾸고 MoSS-Info.plist의 HTTP 허용(ATS 예외)을 지운다.
+        // TODO: 운영 서버가 따로 생기면 production 주소를 교체한다.
         var baseURLString: String {
             switch self {
-            case .development: return "https://dev-api.moss.example.com"
-            case .production: return "https://api.moss.example.com"
+            case .development: return "http://service.gsmsv.site:25147"
+            case .production: return "http://service.gsmsv.site:25147"
             }
         }
     }
