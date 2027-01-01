@@ -28,7 +28,7 @@ final class PushNotificationManager {
         self.defaults = defaults
     }
 
-    /// 로그인(자동 로그인 포함) 직후 부른다. 권한을 받으면 APNs 등록을 시작하고, 토큰은 AppDelegate로 들어온다.
+    /// 로그인(자동 로그인 포함) 직후 부른다. 권한을 받으면 APNs 등록을 시작하고, 토큰은 AppDelegate로 들어온다. (Firebase를 쓰면 FCM 토큰으로 바뀌어 들어온다)
     func didLogin() async {
         guard !isRunningForPreviews else { return }
         isLoggedIn = true
@@ -56,8 +56,14 @@ final class PushNotificationManager {
         isLoggedIn = false
     }
 
+    /// APNs 기기 토큰. Firebase를 쓰면 FCM 토큰이 따로 오므로 서버에는 APNs 토큰을 보내지 않는다.
     func didReceiveDeviceToken(_ data: Data) {
-        let token = data.map { String(format: "%02x", $0) }.joined()
+        guard !PushTokenProvider.usesFirebase else { return }
+        didReceiveToken(data.map { String(format: "%02x", $0) }.joined())
+    }
+
+    /// 서버에 등록할 토큰 (Firebase를 쓰면 FCM 토큰, 아니면 APNs 토큰)
+    func didReceiveToken(_ token: String) {
         let isNewToken = token != deviceToken
         deviceToken = token
         guard isLoggedIn, isNewToken else { return }

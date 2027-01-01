@@ -8,10 +8,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         UNUserNotificationCenter.current().delegate = self
+        PushTokenProvider.configure()
         return true
     }
 
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        PushTokenProvider.setAPNsToken(deviceToken)
         Task { @MainActor in
             PushNotificationManager.shared.didReceiveDeviceToken(deviceToken)
         }
