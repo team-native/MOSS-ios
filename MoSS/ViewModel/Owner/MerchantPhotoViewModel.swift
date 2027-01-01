@@ -8,6 +8,10 @@ final class MerchantPhotoViewModel: ObservableObject {
     @Published private(set) var isSaving = false
     @Published var alertMessage: String?
 
+    /// 서버 제한: 대표 사진 1장 + 추가 사진 최대 10장, 한 장 10MB
+    static let maxAdditionalPhotos = 10
+    static let maxPhotoBytes = 10 * 1024 * 1024
+
     private let placeId: String?
     private let businessService: BusinessServiceProtocol
 
@@ -22,6 +26,11 @@ final class MerchantPhotoViewModel: ObservableObject {
             if lhs.representative != rhs.representative { return lhs.representative }
             return (lhs.sortOrder ?? .max) < (rhs.sortOrder ?? .max)
         }
+    }
+
+    /// 더 올릴 수 있는 추가 사진 수
+    var remainingSlots: Int {
+        max(Self.maxAdditionalPhotos - photos.filter { !$0.representative }.count, 0)
     }
 
     func load() async {
@@ -44,10 +53,23 @@ final class MerchantPhotoViewModel: ObservableObject {
     /// 고른 사진을 차례로 올린다. 일부만 실패하면 올린 사진은 남기고 실패한 장수를 알려준다.
     func addPhotos(_ images: [Data]) async {
         guard let placeId = requirePlaceId(), !images.isEmpty else { return }
+        let sizedImages = images.filter { $0.count <= Self.maxPhotoBytes }
+        let oversizedCount = images.count - sizedImages.count
+        let accepted = Array(sizedImages.prefix(remainingSlots))
+        let overLimitCount = sizedImages.count - accepted.count
+        var notices: [String] = []
+        if oversizedCount > 0 { notices.append("10MB가 넘는 사진 \(oversizedCount)장은 제외했어요.") }
+        if overLimitCount > 0 { notices.append("추가 사진은 최대 \(Self.maxAdditionalPhotos)장이라 \(overLimitCount)장은 제외했어요.") }
+        defer {
+            if !notices.isEmpty {
+                alertMessage = ([alertMessage].compactMap { $0 } + notices).joined(separator: "\n")
+            }
+        }
+        guard !accepted.isEmpty else { return }
         isSaving = true
         defer { isSaving = false }
         var failedCount = 0
-        for (index, data) in images.enumerated() {
+        for (index, data) in accepted.enumerated() {
             do {
                 let photo = try await businessService.addPhoto(placeId: placeId, fileName: "store-photo-\(index + 1).jpg", data: data)
                 photos.append(photo)

@@ -9,6 +9,8 @@ struct InfoErrorReportView: View {
     @State private var selectedCategory = "가격"
     @State private var reportText = "가격 정보가 달라서 제 전재산은 2500원 뿐이었는데 3000이더라고요. 가격이 인상됐어요. 신속한 수정 부탁드립니다."
     @State private var selectedPhotos: [PhotosPickerItem] = []
+    /// 제보 사진을 올리는 API가 아직 없어 사진 선택을 숨긴다. API가 생기면 true로 바꾸고 업로드를 연결한다.
+    private static let isPhotoUploadAvailable = false
     @State private var hasAttemptedSubmit = false
     @FocusState private var isReportTextFocused: Bool
 
@@ -30,7 +32,9 @@ struct InfoErrorReportView: View {
                         validationNotice
                             .transition(.move(edge: .top).combined(with: .opacity))
                     }
-                    attachmentSection
+                    if Self.isPhotoUploadAvailable {
+                        attachmentSection
+                    }
                     notice
                     Button(action: submit) {
                         Text("제보하기")

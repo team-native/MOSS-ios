@@ -50,6 +50,10 @@ struct MerchantReviewManagementView: View {
     let hasMoreReviews: Bool
     let isLoadingMoreReviews: Bool
     let onLoadMoreReviews: (() -> Void)?
+    /// 서버의 미답변 리뷰 수 (대시보드 값)
+    let unansweredCount: Int?
+    /// 필터를 바꾸면 서버에서 다시 불러온다
+    let onChangeFilter: ((BusinessReviewFilter) -> Void)?
 
     init(
         replyDrafts: [String: String] = [:],
@@ -58,6 +62,8 @@ struct MerchantReviewManagementView: View {
         hasMoreReviews: Bool = false,
         isLoadingMoreReviews: Bool = false,
         onLoadMoreReviews: (() -> Void)? = nil,
+        unansweredCount: Int? = nil,
+        onChangeFilter: ((BusinessReviewFilter) -> Void)? = nil,
         onSelectReview: @escaping (MerchantReviewRecord) -> Void
     ) {
         self.replyDrafts = replyDrafts
@@ -66,6 +72,8 @@ struct MerchantReviewManagementView: View {
         self.hasMoreReviews = hasMoreReviews
         self.isLoadingMoreReviews = isLoadingMoreReviews
         self.onLoadMoreReviews = onLoadMoreReviews
+        self.unansweredCount = unansweredCount
+        self.onChangeFilter = onChangeFilter
         self.onSelectReview = onSelectReview
     }
 
@@ -134,6 +142,8 @@ struct MerchantReviewManagementView: View {
             }
         }
         .background(Color.mossBackground.ignoresSafeArea())
+        // 처음 보이는 필터(미답변)에 맞춰 서버에서 다시 받는다
+        .task { onChangeFilter?(serverFilter(for: selectedFilter)) }
         .alert("리뷰 검색", isPresented: $isShowingSearch) {
             TextField("리뷰 내용으로 검색", text: $searchInput)
             Button("검색") { searchQuery = searchInput }
@@ -189,21 +199,46 @@ struct MerchantReviewManagementView: View {
 
     private var filters: some View {
         HStack(spacing: 4) {
-            filterButton("전체 127")
-            filterButton("미답변 3")
-            filterButton("답변완료 124")
+            filterButton("전체")
+            filterButton("미답변")
+            filterButton("답변완료")
         }
         .padding(4)
         .background(Color(hex: 0xEFECE6), in: RoundedRectangle(cornerRadius: 12))
     }
 
-    private func filterButton(_ title: String) -> some View {
-        let label = String(title.split(separator: " ").first ?? "")
+    /// 서버 개수가 있으면 붙이고, 샘플 화면이면 샘플 숫자를 보여준다
+    private func filterTitle(_ label: String) -> String {
+        guard serverReviews != nil else {
+            let sample = ["전체": 127, "미답변": 3, "답변완료": 124]
+            return "\(label) \(sample[label] ?? 0)"
+        }
+        switch label {
+        case "전체":
+            return totalCount.map { "전체 \($0)" } ?? label
+        case "미답변":
+            return unansweredCount.map { "미답변 \($0)" } ?? label
+        default:
+            guard let totalCount, let unansweredCount else { return label }
+            return "답변완료 \(max(totalCount - unansweredCount, 0))"
+        }
+    }
+
+    private func serverFilter(for label: String) -> BusinessReviewFilter {
+        switch label {
+        case "미답변": .unanswered
+        case "답변완료": .answered
+        default: .all
+        }
+    }
+
+    private func filterButton(_ label: String) -> some View {
         let isSelected = selectedFilter == label
         return Button {
             selectedFilter = label
+            onChangeFilter?(serverFilter(for: label))
         } label: {
-            Text(title)
+            Text(filterTitle(label))
                 .font(.system(size: 12, weight: .bold))
                 .foregroundStyle(isSelected ? Color.white : Color.mossBrandSage)
                 .frame(maxWidth: .infinity)
